@@ -1,38 +1,95 @@
-/* FILE PURPOSE: MAGE VILLAIN | Ranged violet projectile fans and delayed, visible rune bursts in Clearing 2.
- * Course examples: concrete inheritance, bounded hazard lists and state-machine policy; docs/CODE_GUIDE.md.
- */
-import java.awt.Color;
 import java.awt.Graphics2D;
+import java.awt.geom.Rectangle2D;
 
+/** Duskweaver keeps her distance and combines lantern volleys, runes and a spectral ally. */
 final class MageBoss extends ArenaBoss {
-    private boolean runes;
-    // [BLOCK: CONCRETE BOSS] MageBoss.MageBoss - Create the violet caster at its assigned clearing center.
-    MageBoss(ForestRegion.Arena arena){super(arena,BossArt.Kind.MAGE,"MAGE - DUSKWEAVER","mage",48);}
-    // [BLOCK: OOP OVERRIDE] MageBoss.pursueSpeed - Move the caster steadily into range.
-    @Override protected double pursueSpeed(){return 40;}
-    // [BLOCK: OOP OVERRIDE] MageBoss.attackRange - Cast across the broad arena rather than inflicting contact damage.
-    @Override protected double attackRange(){return 300;}
-    // [BLOCK: OOP OVERRIDE] MageBoss.preferredDistance - Keep room between caster and player while approaching.
-    @Override protected double preferredDistance(){return 145;}
-    // [BLOCK: OOP OVERRIDE] MageBoss.retreats - Let the mage back away when Agyu closes into melee range.
-    @Override protected boolean retreats(){return true;}
-    // [BLOCK: OOP OVERRIDE] MageBoss.accent - Match spell warnings to the supplied violet art.
-    @Override protected int accent(){return 0xC487FF;}
-    // [BLOCK: ATTACK SELECTION] MageBoss.planAttack - Alternate locked fan shots and three delayed rune targets.
-    @Override protected void planAttack(Player player){
-        runes=attackNumber()%2==0;configure(1,.45,1.1,runes?BossArt.Anim.SKILL:BossArt.Anim.POWER);
+    private enum Attack { VOLLEY, RUNES, SUMMON }
+
+    private Attack attack;
+    private SpectralKnight knight;
+    private boolean summonPending;
+
+    MageBoss(ForestRegion.Arena arena) {
+        super(arena, BossArt.Sheet.MAGE, "MAGE - DUSKWEAVER", "mage", 48);
     }
-    // [BLOCK: ACTIVE CAST] MageBoss.strike - Spawn bounded spell objects once after the staff windup.
-    @Override protected void strike(Player player,World world,double dt){
-        if(window(1,.12)){
-            if(runes){rune(aimX,aimY,world);rune(aimX-aimDy*52,aimY+aimDx*52,world);rune(aimX+aimDy*52,aimY-aimDx*52,world);}
-            else{double angle=Math.atan2(aimDy,aimDx);for(int i=-2;i<=2;i++)bolt(angle+i*.20,135);}
-            Fx.burst(x,y-38,accent(),12,55,.35,-10,1);
+
+    @Override protected double pursueSpeed() { return 45; }
+    @Override protected double attackRange() { return 300; }
+    @Override protected double preferredDistance() { return 155; }
+    @Override protected boolean retreats() { return true; }
+    @Override protected int accent() { return 0x7EF2ED; }
+    @Override protected int hoverHeight() { return 9 + (int)Math.round(3 * Math.sin(t * 4)); }
+    @Override protected void onDisengage() {
+        knight = null;
+        summonPending = false;
+    }
+
+    @Override protected void planAttack(Player player) {
+        attack = switch ((attackNumber() - 1) % 4) {
+            case 0, 3 -> Attack.VOLLEY;
+            case 1 -> Attack.RUNES;
+            default -> knight != null && knight.alive() ? Attack.RUNES : Attack.SUMMON;
+        };
+        switch (attack) {
+            case VOLLEY -> configure(.86, .58, .86, BossArt.Anim.ATTACK);
+            case RUNES -> configure(.92, .56, .95, BossArt.Anim.POWER);
+            case SUMMON -> configure(1.12, .55, .95, BossArt.Anim.SKILL);
         }
     }
-    // [BLOCK: CAST TELEGRAPH] MageBoss.warning - Show the locked fan direction or forthcoming rune target while the spell loads.
-    @Override protected void warning(Graphics2D g,int cx,int cy){
-        if(!runes)coneWarning(g,cx,cy,180,52);
-        else{g.setColor(new Color(196,135,255,100));g.fillOval((int)aimX-cx-36,(int)aimY-cy-36,72,72);g.setColor(new Color(accent()));g.drawOval((int)aimX-cx-36,(int)aimY-cy-36,72,72);}
+
+    @Override protected void strike(Player player, World world, double dt) {
+        if (window(1, .12)) {
+            switch (attack) {
+                case VOLLEY -> volley(5, 135, 0);
+                case RUNES -> {
+                    for (int i = -1; i <= 1; i++) {
+                        rune(aimX - aimDy * 66 * i, aimY + aimDx * 66 * i, world);
+                    }
+                }
+                case SUMMON -> summon(world);
+            }
+            Fx.burst(x, y - 50, accent(), 12, 55, .35, -10, 1);
+        }
+        if (window(2, .42) && health() <= maxHealth() / 2 && attack != Attack.SUMMON) {
+            if (attack == Attack.VOLLEY) volley(4, 114, .08);
+            else volley(3, 135, 0);
+        }
+    }
+
+    @Override protected void warning(Graphics2D g, int cx, int cy) {
+        switch (attack) {
+            case VOLLEY -> coneWarning(g, cx, cy, 220, 56);
+            case RUNES -> {
+                for (int i = -1; i <= 1; i++) {
+                    targetWarning(g, cx, cy, aimX - aimDy * 66 * i, aimY + aimDx * 66 * i, 36, 0);
+                }
+            }
+            case SUMMON -> targetWarning(g, cx, cy, summonX(), summonY(), 30, 0);
+        }
+    }
+
+    private void volley(int shots, double speed, double offset) {
+        double angle = Math.atan2(aimDy, aimDx) + offset;
+        for (int i = 0; i < shots; i++) bolt(angle + (i - (shots - 1) / 2.0) * .2, speed);
+    }
+
+    private double summonX() { return x + aimDx * 56; }
+    private double summonY() { return y + aimDy * 56; }
+
+    private void summon(World world) {
+        double sx = summonX(), sy = summonY();
+        if (!inside(sx, sy, .96) || world.blocked(new Rectangle2D.Double(sx - 9, sy - 8, 18, 8))
+                || !clearLine(x, y, sx, sy, world)) {
+            sx = x;
+            sy = y;
+        }
+        knight = new SpectralKnight(this, sx, sy, aimDx);
+        summonPending = true;
+    }
+
+    SpectralKnight takeSummon() {
+        if (!summonPending) return null;
+        summonPending = false;
+        return engaged() ? knight : null;
     }
 }

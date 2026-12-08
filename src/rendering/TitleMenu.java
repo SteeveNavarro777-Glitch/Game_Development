@@ -45,9 +45,18 @@ final class TitleMenu {
     private Page page = Page.MAIN;
     private int selected, hovered = -1, nextTip, loadingTip;
     private boolean canContinue, musicEnabled = true, soundEnabled = true;
+    private final TitleAnimation backgroundAnimation;
+    private double backgroundTime;
     private double animationTime;
 
-    TitleMenu() throws IOException { art = Artwork.get(); }
+    TitleMenu() throws IOException {
+        this(null);
+    }
+
+    TitleMenu(TitleAnimation backgroundAnimation) throws IOException {
+        art = Artwork.get();
+        this.backgroundAnimation = backgroundAnimation;
+    }
 
     void open(boolean resumable) {
         canContinue = resumable;
@@ -69,6 +78,7 @@ final class TitleMenu {
 
     Action update(KeyHandler.Input input, double dt) {
         animationTime += Math.max(0, dt);
+        backgroundTime += Math.max(0, dt);
         if (page == Page.LOADING) return Action.NONE;
         if (input.pressed(KeyHandler.PAUSE) && page != Page.MAIN) return back();
 
@@ -195,7 +205,11 @@ final class TitleMenu {
             drawLoading(g);
             return;
         }
-        g.drawImage(art.grove, 0, 0, WIDTH, HEIGHT, null);
+        if (backgroundAnimation == null) {
+            g.drawImage(art.grove, 0, 0, WIDTH, HEIGHT, null);
+        } else {
+            TitleAnimation.drawBackground(g, backgroundAnimation.frameAt(backgroundTime, true), WIDTH, HEIGHT);
+        }
         drawMain(g);
         if (page == Page.MAIN) return;
         g.setColor(new Color(3, 7, 13, 194));

@@ -9,8 +9,8 @@ The runtime reads PNGs and manifests from `res/`. Editable source atlases and ar
 | `art/source/potions/` | 25 unchanged supplied potion/effect PNGs | PotionSpriteImporter |
 | `res/wildlife/` | 3 wildlife atlases, one detailed Sigbin portrait and source manifests | WildlifeArt |
 | `art/source/boar/`, `art/source/wolf/`, `art/source/sigbin/` | 67 unchanged user-supplied PNG poses | WildlifeSpriteImporter |
-| `res/bosses/` | 3 packed villain atlases and a 452-frame source manifest | BossArt |
-| `art/source/bosses/` | The user-supplied Tank, Mage and Fighter source sheets | BossSpriteImporter |
+| `res/bosses/` | 9 encounter atlases for the three villains, summon and attack effects | BossArt |
+| `art/source/bosses/` | Earlier directional Tank, Mage and Fighter source sheets | BossSpriteImporter |
 | `res/player/` | 47 movement/hurt/death PNGs and 4 complete guard PNGs | Assets / ShieldGuard |
 | `res/player/combat/` | 72 authored body PNGs, frame manifest and grip overrides; left poses are mirrored in memory | CombatBody |
 | `res/village/house_*.png` | 4 current custom home designs | RpgArt |

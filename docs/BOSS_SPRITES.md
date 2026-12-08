@@ -1,38 +1,25 @@
-# Supplied villain sprite sheets
+# Boss encounter sprite sheets
 
-The user supplied `tank.png`, `mage.png` and `fighter.png` for the three remote boss clearings. The original transparent 864 x 4608 PNGs are preserved unchanged in `art/source/bosses/`. The runtime reads three packed atlases from `res/bosses/`; no Downloads path or network connection is needed when playing.
+The game loads nine `encounter-*.png` atlases from `res/bosses/` at startup. Each frame uses a 192 × 144 cell with its ground anchor at (96, 132). Java2D mirrors the supplied side-facing movement and attack poses according to the actor's facing. The Mage also floats above her ground anchor.
 
-## Authored grid and animation mapping
+| Supplied sheet | Runtime use |
+| --- | --- |
+| `tank (1).png` | Rootbreaker movement, hammer swings, roar, reaction and defeat |
+| `mage.jpg` | Duskweaver hover, glide, lantern casting, reaction and dissolve |
+| `fighter (1).png` | Ashen Blade movement, sword attacks, reaction and defeat |
+| `fighter burning.png` | Half-health movement, sword swings and ember casting |
+| `summon.png` | Spectral Knight arrival, pursuit, strikes and dissolve |
+| `tank vfx.jpg` | Quake eruption |
+| `tank vfx.2jpg.jpg` | Fissure and rock spikes |
+| `tank vfx.3.jpg` | Falling boulder, impact and dust |
+| `fighter vfx.png` | Sword arcs and flame bursts |
 
-Each original sheet uses 144 x 144 cells, six columns and 32 rows. Eight-row groups supply DOWN, UP, LEFT and RIGHT, matching Player.Dir. The first four rows in each group contain idle, walking, jumping and hurt; the last four contain death, attack, power and skill.
+[BossArt.java](../src/rendering/BossArt.java) maps those rows to cached animation sequences. Frames share their atlas pixel storage. The source art's checker backgrounds are keyed out during import, and the game reads the resulting PNGs directly.
 
-| State | Source row within each facing group | Frames |
-| --- | --- | --- |
-| IDLE | 0 | 4 |
-| WALK | 1 | 4 |
-| JUMP | 2 | 4 |
-| HURT | 3 | 3 |
-| DEATH | 4 | 6 |
-| ATTACK | 5 | 5 for Tank/Mage; 4 for Fighter |
-| POWER | 6 | 6 |
-| SKILL | 7 | 6 |
-
-Tank and Mage each supply 152 poses; Fighter supplies 148, for 452 total. The three packed PNGs have 1024 x 2432 canvases. Valid poses are packed in facing/action/frame order into eight columns; transparent trailing atlas cells are never selected. Complete source cells are scaled uniformly from 144 to 128 pixels with nearest-neighbor sampling. This retains authored weapon reach, jump displacement, action glows, shadows and translucent death poses.
-
-Every cached gameplay frame is 128 x 128 pixels, with its ground anchor at `(64,124)`. Render it at `(feetX-64, feetY-124)`. The Tank's visible idle body is about 88 pixels tall; Mage and Fighter are about 76 pixels, compared with Agyu's approximately 44 pixels. The fixed ground anchor prevents per-frame crop jitter.
-
-## Shared runtime cache
-
-[BossArt.java](../src/rendering/BossArt.java) exposes `Kind`, `Anim`, `load`, `count` and `frame`. It validates and loads all three atlases once, then publishes existing subimage references through a kind/action/facing/frame array. Gameplay frame selection does not create, crop or rescale images. The packed frames share atlas pixel storage. Asset startup calls `BossArt.load()` before bosses can render.
-
-## Reproduce the packed art
-
-From the project root with JDK 17 or newer:
+To regenerate the atlases, place the nine supplied files in one directory. Run the importer from the project root with JDK 17 or newer.
 
 ```powershell
-.\tools.bat BossSpriteImporter
+java tools/importers/EncounterArtImporter.java 'C:\Users\User\Downloads' res/bosses
 ```
 
-[BossSpriteImporter.java](../tools/importers/BossSpriteImporter.java) uses only JDK ImageIO/Java2D APIs. It reads the preserved originals, writes the same three runtime PNGs and [frames.csv](../res/bosses/frames.csv), and exports [the boss sprite review gallery](../build/preview-boss-sprites.png). Each manifest row records the source cell, packed location, ground anchor and SHA-256 hash of the exact source file.
-
-The supplied art is credited to the user as the provided project source; no claim is made here about its original artist or license.
+The previous directional boss sheets and their manifest are retained in the repository as historical art.

@@ -102,7 +102,7 @@ public final class EquipmentTests {
         actor.x=actor.px=boss.x+60;actor.y=actor.py=boss.y+40;panel.update(DT);check(boss.engaged(),"Boss HUD fixture did not engage");
         BufferedImage hud=new BufferedImage(480,360,BufferedImage.TYPE_INT_RGB);g=hud.createGraphics();
         try{java.lang.reflect.Method draw=GamePanel.class.getDeclaredMethod("drawHud",Graphics2D.class);draw.setAccessible(true);draw.invoke(panel,g);}finally{g.dispose();}
-        for(int x=140;x<340;x++)check((hud.getRGB(x,280)&0xFFFFFF)==0x8ABD57,"Selected-item label overlaps boss health bar");
+        for(int x=140;x<340;x++)check((hud.getRGB(x,280)&0xFFFFFF)==boss.accent(),"Selected-item label overlaps boss health bar");
         set(panel,"camX",actor.x-240);set(panel,"prevCamX",actor.x-240);set(panel,"camY",actor.y-200);set(panel,"prevCamY",actor.y-200);
         g=image.createGraphics();try{panel.paint(g);}finally{g.dispose();}ImageIO.write(image,"png",new File("build/preview-equipment-boss-hud.png"));Fx.clear();
     }

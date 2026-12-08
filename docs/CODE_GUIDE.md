@@ -61,7 +61,7 @@ Composition is visible in Player's owned Inventory, SpearAttack, ShieldGuard, Ju
 
 ## Boss encounters and authored animation
 
-[ArenaBoss](../src/entities/ArenaBoss.java) extends Enemy, with TankBoss, MageBoss and FighterBoss specializing attack behavior through polymorphism. Its combat states and bounded hazard storage separate simulation from rendering. [BossArt](../src/rendering/BossArt.java) indexes cached frame views by kind, animation, facing and phase. [ForestEncounters](../src/entities/ForestEncounters.java) constructs the three arena bosses separately from the randomized boar herd slots.
+[ArenaBoss](../src/entities/ArenaBoss.java) extends Enemy, with TankBoss, MageBoss and FighterBoss specializing attack behavior through polymorphism. Its combat states and bounded hazard storage separate simulation from rendering. [BossArt](../src/rendering/BossArt.java) caches the character and effect sequences. MageBoss can summon a temporary SpectralKnight that uses the same combat and render lists as other enemies. [ForestEncounters](../src/entities/ForestEncounters.java) constructs the three arena bosses separately from the randomized boar herd slots.
 
 Defeats enter the existing FIFO event queue. QuestLog records independent boss objectives in its prerequisite graph, and the final forest objective requires all three villain IDs. The map, journal, navigation hint and health HUD read those real encounter/quest states.
 

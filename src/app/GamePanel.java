@@ -67,7 +67,11 @@ public final class GamePanel extends JPanel implements Runnable {
 
     // [BLOCK: FUNCTION] GamePanel.GamePanel - Initialize GamePanel state.
     GamePanel() throws java.io.IOException {
-        titleMenu=new TitleMenu();
+        this(null);
+    }
+
+    GamePanel(TitleAnimation menuAnimation) throws java.io.IOException {
+        titleMenu=new TitleMenu(menuAnimation);
         setPreferredSize(new Dimension(W,H));
         setBackground(INK);setFocusable(true);setFocusTraversalKeysEnabled(false);
         addKeyListener(keys);
@@ -239,9 +243,15 @@ public final class GamePanel extends JPanel implements Runnable {
         for(Npc npc:npcs)npc.update(dt,world,player);
         updateNavigation(dt);
         // [SECTION: OOP - DYNAMIC DISPATCH] Each enemy subtype dispatches its movement and combat policy through Enemy.update.
-        for(Enemy enemy:enemies){
+        int actorsAtStart=enemies.size();
+        for(int i=0;i<actorsAtStart;i++){
+            Enemy enemy=enemies.get(i);
             enemy.update(dt,player,world,flow);
             if(enemy.claimDefeat())events.addLast(new GameEvent(enemy));
+            if(enemy instanceof MageBoss mage){
+                SpectralKnight summon=mage.takeSummon();
+                if(summon!=null)enemies.add(summon);
+            }
         }
         processEvents();
         for(CoinDrop coin:coinDrops)coin.update(dt,player);
@@ -431,7 +441,10 @@ public final class GamePanel extends JPanel implements Runnable {
                 int cx=(int)Math.round(prevCamX+(camX-prevCamX)*alpha)+Fx.shakeX;
                 int cy=(int)Math.round(prevCamY+(camY-prevCamY)*alpha)+Fx.shakeY;
                 world.drawGround(g,cx,cy,VIEW_W,VIEW_H,time);
-                for(Enemy enemy:enemies)if(enemy instanceof ArenaBoss boss&&visible(boss.x,boss.y,cx,cy,512))boss.drawGround(g,cx,cy,alpha);
+                for(Enemy enemy:enemies){
+                    if(enemy instanceof ArenaBoss boss&&visible(boss.x,boss.y,cx,cy,512))boss.drawGround(g,cx,cy,alpha);
+                    else if(enemy instanceof SpectralKnight knight&&visible(knight.x,knight.y,cx,cy,128))knight.drawGround(g,cx,cy);
+                }
                 for(Enemy enemy:enemies)if(enemy instanceof ForestBeast boar&&visible(boar.x,boar.y,cx,cy,128))boar.drawGround(g,cx,cy,alpha);
                 if(hint&&mode==Mode.PLAYING){
                     g.setColor(new Color(241,201,121,150));
@@ -535,7 +548,7 @@ public final class GamePanel extends JPanel implements Runnable {
             if(distance<range){range=distance;nearest=boss;}
         }
         if(nearest==null)return;
-        Color color=new Color(new int[]{0x8ABD57,0xBC79EC,0xEB9952}[nearest.arenaId()-1]);
+        Color color=new Color(nearest.accent());
         String name=nearest.bossName();int tx=(VIEW_W-g.getFontMetrics().stringWidth(name))/2;
         text(g,name,tx+1,VIEW_H-89,INK);text(g,name,tx,VIEW_H-90,CREAM);
         vitalBar(g,VIEW_W/2-100,VIEW_H-84,200,8,nearest.health()/(double)nearest.maxHealth(),color,new Color(0xF6E5C6));

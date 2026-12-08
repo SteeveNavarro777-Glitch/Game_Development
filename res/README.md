@@ -1,6 +1,6 @@
 # Runtime game images
 
-player/ holds current movement, guard and combat frames. village/ holds houses, NPCs, foliage, props and terrain. bosses/ holds the three villain atlases. wildlife/ holds boar, wolf and Sigbin atlases, a detailed scare portrait and their source manifests. These folders contain only active runtime assets; see ../docs/ASSET_GUIDE.md.
+player/ holds current movement, guard and combat frames. village/ holds houses, NPCs, foliage, props and terrain. bosses/ holds the encounter atlases for Tank, Mage, Fighter, the Spectral Knight and their effects, alongside earlier boss atlas records. wildlife/ holds boar, wolf and Sigbin atlases, a detailed scare portrait and their source manifests. See ../docs/ASSET_GUIDE.md.
 
 items/ contains three 32px potion icons, a 22-frame effect atlas, the source-hash manifest and `agyu-weapons.png`. PotionArt caches the consumables; SmithShopArt isolates the supplied Rare/Legendary spear and shield catalog icons at startup.
 

@@ -1,55 +1,151 @@
-/* FILE PURPOSE: BOSS ANIMATION CACHE | Shared authored Tank, Mage and Fighter frames indexed by state, facing and phase.
- * Course examples: enums and multidimensional arrays; docs/CODE_GUIDE.md.
- */
+import java.awt.Graphics2D;
 import java.awt.image.BufferedImage;
 import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
-import java.util.Locale;
+import java.util.EnumMap;
+import java.util.Map;
 import javax.imageio.ImageIO;
 
-/** Packed cells share atlas storage; frame selection never slices or rescales during gameplay. */
+/** Cached poses and effects cut from the encounter sprite sheets. */
 final class BossArt {
-    enum Kind { TANK,MAGE,FIGHTER }
-    enum Anim { IDLE,WALK,JUMP,HURT,DEATH,ATTACK,POWER,SKILL }
-    static final int WIDTH=128,HEIGHT=128,ANCHOR_X=64,ANCHOR_Y=124;
-    private static final int COLUMNS=8;
-    private static volatile boolean loaded;
-    // [SECTION: DSA - MULTIDIMENSIONAL ARRAYS] Kind, authored action, facing and frame form constant-time animation lookups.
-    private static BufferedImage[][][][] frames;
-    // [BLOCK: CACHE UTILITY] BossArt.BossArt - Prevent instances of the shared animation provider.
-    private BossArt(){}
-    // [BLOCK: AUTHORING METADATA] BossArt.count - Return the real number of source poses for a state.
-    static int count(Kind kind,Anim animation){return switch(animation){case IDLE,WALK,JUMP->4;case HURT->3;case DEATH,POWER,SKILL->6;case ATTACK->kind==Kind.FIGHTER?4:5;};}
-    // [BLOCK: ASSET STARTUP] BossArt.load - Validate and publish the complete three-atlas cache once.
-    static synchronized void load()throws IOException{
-        if(loaded)return;
-        BufferedImage[][][][] prepared=new BufferedImage[Kind.values().length][Anim.values().length][][];
-        for(Kind kind:Kind.values()){
-            int size=0;for(Anim animation:Anim.values())size+=count(kind,animation);size*=Player.Dir.values().length;
-            BufferedImage atlas=read(kind.name().toLowerCase(Locale.ROOT)+".png");
-            if(atlas.getWidth()!=COLUMNS*WIDTH||atlas.getHeight()!=((size+COLUMNS-1)/COLUMNS)*HEIGHT||!atlas.getColorModel().hasAlpha())
-                throw new IOException("Invalid packed boss atlas: "+kind);
-            for(Anim animation:Anim.values())prepared[kind.ordinal()][animation.ordinal()]=new BufferedImage[Player.Dir.values().length][count(kind,animation)];
-            int index=0;
-            for(Player.Dir direction:Player.Dir.values())for(Anim animation:Anim.values())for(int frame=0;frame<count(kind,animation);frame++){
-                prepared[kind.ordinal()][animation.ordinal()][direction.ordinal()][frame]=atlas.getSubimage((index%COLUMNS)*WIDTH,(index/COLUMNS)*HEIGHT,WIDTH,HEIGHT);index++;
+    enum Anim { IDLE, WALK, HURT, DEATH, ATTACK, POWER, SKILL }
+
+    enum Sheet {
+        TANK("tank", 5, 5, 5, 5),
+        MAGE("mage", 6, 6, 6, 6),
+        FIGHTER("fighter", 5, 7, 6, 5, 6),
+        BURNING("burning", 4, 4, 5, 4),
+        KNIGHT("knight", 5, 6, 7, 4, 5),
+        QUAKE("quake", 4),
+        SPIKES("spikes", 4),
+        BOULDER("boulder", 1, 1, 1, 1),
+        SLASH("slash", 4);
+
+        final String file;
+        final int[] rowLengths;
+
+        Sheet(String file, int... rowLengths) {
+            this.file = file;
+            this.rowLengths = rowLengths;
+        }
+    }
+
+    record Sequence(Sheet sheet, int row, int first, int length) {
+        BufferedImage frame(int index) {
+            return frames.get(sheet)[row][first + Math.floorMod(index, length)];
+        }
+    }
+
+    static final int WIDTH = 192, HEIGHT = 144, ANCHOR_X = 96, ANCHOR_Y = 132;
+    static final Sequence QUAKE = new Sequence(Sheet.QUAKE, 0, 0, 4);
+    static final Sequence SPIKES = new Sequence(Sheet.SPIKES, 0, 0, 4);
+    static final Sequence SLASH = new Sequence(Sheet.SLASH, 0, 0, 4);
+    private static final Sequence[][] POSES = characterPoses();
+    private static volatile Map<Sheet, BufferedImage[][]> frames;
+
+    private BossArt() {}
+
+    static Sequence sequence(Sheet sheet, Anim anim) {
+        return POSES[sheet.ordinal()][anim.ordinal()];
+    }
+
+    private static Sequence[][] characterPoses() {
+        Sequence[][] poses = new Sequence[Sheet.values().length][Anim.values().length];
+        for (Sheet sheet : new Sheet[]{Sheet.TANK, Sheet.MAGE, Sheet.FIGHTER, Sheet.BURNING, Sheet.KNIGHT}) {
+            for (Anim anim : Anim.values()) poses[sheet.ordinal()][anim.ordinal()] = definePose(sheet, anim);
+        }
+        return poses;
+    }
+
+    private static Sequence definePose(Sheet sheet, Anim anim) {
+        return switch (sheet) {
+            case TANK -> switch (anim) {
+                case IDLE -> new Sequence(sheet, 0, 0, 1);
+                case WALK -> new Sequence(sheet, 0, 0, 5);
+                case HURT -> new Sequence(sheet, 2, 4, 1);
+                case DEATH -> new Sequence(sheet, 3, 0, 5);
+                case ATTACK -> new Sequence(sheet, 1, 0, 5);
+                case POWER -> new Sequence(sheet, 2, 0, 4);
+                case SKILL -> new Sequence(sheet, 1, 0, 5);
+            };
+            case MAGE -> switch (anim) {
+                case IDLE -> new Sequence(sheet, 0, 0, 6);
+                case WALK -> new Sequence(sheet, 1, 0, 6);
+                case HURT -> new Sequence(sheet, 3, 0, 3);
+                case DEATH -> new Sequence(sheet, 3, 2, 4);
+                case ATTACK, POWER, SKILL -> new Sequence(sheet, 2, 0, 6);
+            };
+            case FIGHTER -> switch (anim) {
+                case IDLE -> new Sequence(sheet, 0, 0, 5);
+                case WALK -> new Sequence(sheet, 1, 0, 7);
+                case HURT -> new Sequence(sheet, 4, 0, 2);
+                case DEATH -> new Sequence(sheet, 4, 0, 6);
+                case ATTACK -> new Sequence(sheet, 2, 0, 6);
+                case POWER -> new Sequence(sheet, 3, 0, 5);
+                case SKILL -> new Sequence(sheet, 1, 0, 7);
+            };
+            case BURNING -> switch (anim) {
+                case IDLE -> new Sequence(sheet, 0, 0, 4);
+                case WALK, SKILL -> new Sequence(sheet, 1, 0, 4);
+                case HURT, DEATH -> definePose(Sheet.FIGHTER, anim);
+                case ATTACK -> new Sequence(sheet, 2, 0, 5);
+                case POWER -> new Sequence(sheet, 3, 0, 4);
+            };
+            case KNIGHT -> switch (anim) {
+                case IDLE -> new Sequence(sheet, 0, 0, 5);
+                case WALK -> new Sequence(sheet, 1, 0, 6);
+                case HURT -> new Sequence(sheet, 4, 0, 1);
+                case DEATH -> new Sequence(sheet, 4, 0, 5);
+                case ATTACK -> new Sequence(sheet, 2, 0, 7);
+                case POWER, SKILL -> new Sequence(sheet, 3, 0, 4);
+            };
+            default -> throw new IllegalArgumentException("No character poses for " + sheet);
+        };
+    }
+
+    static synchronized void load() throws IOException {
+        if (frames != null) return;
+        var prepared = new EnumMap<Sheet, BufferedImage[][]>(Sheet.class);
+        for (Sheet sheet : Sheet.values()) {
+            BufferedImage atlas = read("encounter-" + sheet.file + ".png");
+            int columns = 0;
+            for (int length : sheet.rowLengths) columns = Math.max(columns, length);
+            if (atlas.getWidth() != columns * WIDTH || atlas.getHeight() != sheet.rowLengths.length * HEIGHT
+                    || !atlas.getColorModel().hasAlpha()) {
+                throw new IOException("Invalid encounter sprite sheet " + sheet.file);
             }
+            BufferedImage[][] rows = new BufferedImage[sheet.rowLengths.length][];
+            for (int row = 0; row < rows.length; row++) {
+                rows[row] = new BufferedImage[sheet.rowLengths[row]];
+                for (int col = 0; col < rows[row].length; col++) {
+                    rows[row][col] = atlas.getSubimage(col * WIDTH, row * HEIGHT, WIDTH, HEIGHT);
+                }
+            }
+            prepared.put(sheet, rows);
         }
-        frames=prepared;loaded=true;
+        frames = prepared;
     }
-    // [BLOCK: RESOURCE READING] BossArt.read - Load a packed atlas from a project/resource classpath with a useful startup error.
-    private static BufferedImage read(String name)throws IOException{
-        String path="res/bosses/"+name;BufferedImage result;
-        try(InputStream stream=BossArt.class.getResourceAsStream("/"+path)){
-            result=stream!=null?ImageIO.read(stream):ImageIO.read(new File(path));
+
+    private static BufferedImage read(String name) throws IOException {
+        String path = "res/bosses/" + name;
+        try (InputStream stream = BossArt.class.getResourceAsStream("/" + path)) {
+            BufferedImage image = stream != null ? ImageIO.read(stream) : ImageIO.read(new File(path));
+            if (image == null) throw new IOException("Unreadable boss artwork " + path);
+            return image;
         }
-        if(result==null)throw new IOException("Unreadable boss artwork: "+path);return result;
     }
-    // [BLOCK: CACHED FRAME LOOKUP] BossArt.frame - Return an existing authored pose without allocating images or advancing animation state.
-    static BufferedImage frame(Kind kind,Anim animation,Player.Dir direction,int phase){
-        if(!loaded)throw new IllegalStateException("BossArt.load must run before a boss is rendered");
-        BufferedImage[] sequence=frames[kind.ordinal()][animation.ordinal()][direction.ordinal()];
-        return sequence[Math.floorMod(phase,sequence.length)];
+
+    static BufferedImage boulderFrame(int index) {
+        return frames.get(Sheet.BOULDER)[index][0];
+    }
+
+    static void draw(Graphics2D g, BufferedImage image, int x, int y, boolean mirrored) {
+        if (mirrored) {
+            g.drawImage(image, x + ANCHOR_X, y - ANCHOR_Y, x - ANCHOR_X, y - ANCHOR_Y + HEIGHT,
+                    0, 0, WIDTH, HEIGHT, null);
+        } else {
+            g.drawImage(image, x - ANCHOR_X, y - ANCHOR_Y, null);
+        }
     }
 }

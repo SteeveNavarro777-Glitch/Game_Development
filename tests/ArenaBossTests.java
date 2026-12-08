@@ -26,25 +26,29 @@ public final class ArenaBossTests {
     public static void main(String[] args)throws Exception{Assets.load();System.out.println("Arena boss checks passed: "+run());}
     // [BLOCK: REGRESSION SUITE] ArenaBossTests.run - Verify assets, encounter assignment, attacks, defenses, lifecycle and actual camera rendering.
     static int run()throws Exception{
-        checks=0;world=new World(7);assets();population();spear();tank();mage();fighter();lifecycle();session();previews();Fx.clear();return checks;
+        checks=0;world=new World(7);assets();population();spear();tank();mage();fighter();summon();lifecycle();session();previews();Fx.clear();return checks;
     }
-    // [BLOCK: CACHED AUTHORED ART] ArenaBossTests.assets - Check every supplied directional animation is nonempty, transparent and stable on lookup.
+    // [BLOCK: CACHED AUTHORED ART] ArenaBossTests.assets - Check supplied character and effect sequences.
     private static void assets(){
-        for(BossArt.Kind kind:BossArt.Kind.values())for(BossArt.Anim animation:BossArt.Anim.values())for(Player.Dir direction:Player.Dir.values()){
-            int count=BossArt.count(kind,animation);check(count>=3&&count<=6,"Invalid authored boss animation length");
-            for(int i=0;i<count;i++){
-                BufferedImage frame=BossArt.frame(kind,animation,direction,i);int opaque=0,transparent=0;
-                check(frame==BossArt.frame(kind,animation,direction,i),"Boss frame lookup creates a new image");
-                check(frame.getWidth()==BossArt.WIDTH&&frame.getHeight()==BossArt.HEIGHT&&frame.getColorModel().hasAlpha(),"Boss canvas/alpha is invalid");
-                for(int y=0;y<frame.getHeight();y++)for(int x=0;x<frame.getWidth();x++)if((frame.getRGB(x,y)>>>24)>64)opaque++;else transparent++;
-                check(opaque>200&&transparent>1000,"Packed boss pose is blank or has an opaque scene background");
+        BossArt.Sheet[] characters={BossArt.Sheet.TANK,BossArt.Sheet.MAGE,BossArt.Sheet.FIGHTER,BossArt.Sheet.BURNING,BossArt.Sheet.KNIGHT};
+        for(BossArt.Sheet sheet:characters)for(BossArt.Anim animation:BossArt.Anim.values()){
+            BossArt.Sequence pose=BossArt.sequence(sheet,animation);
+            for(int i=0;i<pose.length();i++){
+                BufferedImage frame=pose.frame(i);
+                check(frame==pose.frame(i+pose.length()),"Boss frame lookup creates a new image");
+                checkSprite(frame);
             }
         }
-        for(BossArt.Kind kind:BossArt.Kind.values()){
-            java.util.Set<Long> faces=new java.util.HashSet<>();
-            for(Player.Dir direction:Player.Dir.values())faces.add(hash(BossArt.frame(kind,BossArt.Anim.IDLE,direction,0)));
-            check(faces.size()==4,"A supplied boss facing was duplicated or omitted");
+        for(BossArt.Sequence effect:List.of(BossArt.QUAKE,BossArt.SPIKES,BossArt.SLASH)){
+            for(int i=0;i<effect.length();i++)checkSprite(effect.frame(i));
         }
+        for(int i=0;i<4;i++)checkSprite(BossArt.boulderFrame(i));
+    }
+    private static void checkSprite(BufferedImage frame){
+        check(frame.getWidth()==BossArt.WIDTH&&frame.getHeight()==BossArt.HEIGHT&&frame.getColorModel().hasAlpha(),"Boss canvas/alpha is invalid");
+        int opaque=0,transparent=0;
+        for(int y=0;y<frame.getHeight();y++)for(int x=0;x<frame.getWidth();x++)if((frame.getRGB(x,y)>>>24)>64)opaque++;else transparent++;
+        check(opaque>25&&transparent>1000,"Packed pose is blank or has an opaque scene background");
     }
     // [BLOCK: POLYMORPHIC POPULATION] ArenaBossTests.population - Verify exact Tank/Mage/Fighter mapping and outdoor, collision-free placement.
     private static void population(){
@@ -91,6 +95,14 @@ public final class ArenaBossTests {
         boss=new TankBoss(world.forest.arenas().get(0));Player dash=near(boss,60);
         until(boss,dash,b->b.state()==ArenaBoss.State.STRIKE,300);dash.state=Player.State.DASH;
         until(boss,dash,b->b.state()==ArenaBoss.State.RECOVER,120);check(dash.health()==dash.maxHealth(),"Tank attacks bypass dash defense");
+        boss=new TankBoss(world.forest.arenas().get(0));Player safe=near(boss,80);safe.invincible=1000;
+        step(boss,safe);
+        int start=boss.health();boss.damage(4,boss.x+30,boss.y);check(boss.health()==start-2,"Tank shield does not absorb frontal damage");
+        boss.damage(4,boss.x-30,boss.y);check(boss.health()==start-6,"Tank shield absorbs rear damage");
+        until(boss,safe,b->b.attackNumber()==3&&b.state()==ArenaBoss.State.STRIKE&&b.hazardCount()>0,1200);
+        check(boss.hazardCount()>=2,"Tank fissure did not place staggered spike targets");
+        until(boss,safe,b->b.attackNumber()==4&&b.state()==ArenaBoss.State.STRIKE&&b.hazardCount()>0,600);
+        check(boss.hazardCount()>=2,"Tank rockfall did not place boulder targets");
     }
     // [BLOCK: MAGE HAZARDS] ArenaBossTests.mage - Verify delayed real projectiles, solid-terrain blocking, bounded hazards and disengagement cleanup.
     private static void mage(){
@@ -129,6 +141,37 @@ public final class ArenaBossTests {
         Player far=new Player(World.SPAWN_X,World.SPAWN_Y);ticks(boss,far,240);
         ForestRegion.Arena arena=world.forest.arenas().get(2);
         check(!boss.engaged()&&Math.hypot(boss.x-(arena.c()+.5)*World.T,boss.y-(arena.r()+.5)*World.T)<2,"Fighter escapes its clearing or fails to return home");
+        boss=new FighterBoss(arena);Player safe=near(boss,100);safe.invincible=1000;
+        long normal=bodyHash(boss);boss.damage(boss.maxHealth()/2,boss.x-30,boss.y);
+        check(boss.burning()&&bodyHash(boss)!=normal,"Fighter did not switch to its burning sprite");
+        until(boss,safe,b->b.attackNumber()==2&&b.state()==ArenaBoss.State.STRIKE&&b.hazardCount()>0,850);
+        check(boss.hazardCount()>=1,"Burning charge did not leave a ground hazard");
+        until(boss,safe,b->b.attackNumber()==3&&b.state()==ArenaBoss.State.STRIKE&&b.hazardCount()>=5,550);
+    }
+    @SuppressWarnings("unchecked")
+    private static void summon()throws Exception{
+        GamePanel panel=new GamePanel();TitleMenuTests.startGame(panel);
+        List<Enemy> enemies=(List<Enemy>)get(panel,"enemies");
+        MageBoss boss=(MageBoss)enemies.stream().filter(MageBoss.class::isInstance).findFirst().orElseThrow();
+        Player player=(Player)get(panel,"player");player.x=player.px=boss.x+140;player.y=player.py=boss.y;player.invincible=1000;
+        SpectralKnight first=waitForKnight(panel,enemies);
+        for(int i=0;i<90;i++){Fx.clear();panel.update(DT);}
+        check(first.alive()&&first.x>boss.x+56,"Spectral knight did not pursue the player after arriving");
+        first.damage(100,player.x,player.y);
+        check(!first.alive()&&!first.claimDefeat(),"Spectral knight cannot be defeated cleanly without a reward");
+        for(int i=0;i<55;i++){Fx.clear();panel.update(DT);}
+        check(!enemies.contains(first),"Spectral knight did not finish its defeat animation and leave");
+        SpectralKnight second=waitForKnight(panel,enemies);
+        check(second!=first,"Mage did not create a fresh summon");
+        player.x=World.SPAWN_X;player.y=World.SPAWN_Y;Fx.clear();panel.update(DT);
+        check(!boss.engaged()&&enemies.stream().noneMatch(SpectralKnight.class::isInstance),"Spectral knight persisted outside the encounter");
+    }
+    private static SpectralKnight waitForKnight(GamePanel panel,List<Enemy> enemies){
+        for(int i=0;i<1300;i++){
+            for(Enemy enemy:enemies)if(enemy instanceof SpectralKnight knight&&knight.alive())return knight;
+            Fx.clear();panel.update(DT);
+        }
+        throw new AssertionError("Mage did not summon a spectral knight through the game update loop");
     }
     // [BLOCK: DEATH / READ-ONLY RENDER] ArenaBossTests.lifecycle - Verify exact-once claims, complete death timing, and graphics/cache state preservation.
     private static void lifecycle(){

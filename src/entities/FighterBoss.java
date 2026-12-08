@@ -1,40 +1,105 @@
-/* FILE PURPOSE: FIGHTER VILLAIN | Quick two-cut sword combinations and a locked-direction flaming dash in Clearing 3.
- * Course examples: concrete inheritance, active windows and swept collision; docs/CODE_GUIDE.md.
- */
-import java.awt.Graphics2D;
 import java.awt.Color;
+import java.awt.Graphics2D;
 
+/** Ashen Blade chains close sword attacks into charges and ignites at half health. */
 final class FighterBoss extends ArenaBoss {
-    private boolean charge;
-    // [BLOCK: CONCRETE BOSS] FighterBoss.FighterBoss - Create the golden fighter at its assigned clearing center.
-    FighterBoss(ForestRegion.Arena arena){super(arena,BossArt.Kind.FIGHTER,"FIGHTER - ASHEN BLADE","fighter",60);}
-    // [BLOCK: OOP OVERRIDE] FighterBoss.pursueSpeed - Let the fighter close ground faster than the other villains.
-    @Override protected double pursueSpeed(){return 69;}
-    // [BLOCK: OOP OVERRIDE] FighterBoss.attackRange - Start a sword sequence or dash within its warned approach distance.
-    @Override protected double attackRange(){return 145;}
-    // [BLOCK: OOP OVERRIDE] FighterBoss.accent - Match blade and flame warnings to the supplied golden/orange art.
-    @Override protected int accent(){return 0xFFBB52;}
-    // [BLOCK: ATTACK SELECTION] FighterBoss.planAttack - Alternate two-cut sword sequences with a committed flame charge.
-    @Override protected void planAttack(Player player){
-        charge=attackNumber()%2==0;configure(charge?.85:.6,charge?.45:.5,charge?.95:.7,charge?BossArt.Anim.SKILL:BossArt.Anim.POWER);
+    private enum Attack { COMBO, CHARGE, EMBER_FAN }
+
+    private static final double CHARGE_TIME = .5, CHARGE_RADIUS = 46;
+    private Attack attack;
+    private double chargeSpeed;
+
+    FighterBoss(ForestRegion.Arena arena) {
+        super(arena, BossArt.Sheet.FIGHTER, "FIGHTER - ASHEN BLADE", "fighter", 60);
     }
-    // [BLOCK: ACTIVE COMBO] FighterBoss.strike - Resolve separate sword windows or sweep a fast dash against real terrain.
-    @Override protected void strike(Player player,World world,double dt){
-        if(charge){
-            move(aimDx*330*dt,aimDy*330*dt,world);
-            if(Math.hypot(player.x-x,player.y-y)<48&&window(2,0))coneHit(player,world,52,-.15,2);
-            if(window(1,.08))Fx.burst(x,y-10,accent(),18,75,.35,-15,2);
-        }else{
-            if(window(1,.10)){coneHit(player,world,94,.087,1);Fx.burst(x+aimDx*42,y+aimDy*42-12,accent(),9,70,.2,0,1);}
-            if(window(2,.34)){coneHit(player,world,94,.087,1);Fx.burst(x+aimDx*45,y+aimDy*45-10,accent(),9,75,.2,0,1);}
+
+    boolean burning() { return health() <= maxHealth() / 2; }
+    @Override protected BossArt.Sheet spriteSheet() {
+        return burning() ? BossArt.Sheet.BURNING : BossArt.Sheet.FIGHTER;
+    }
+    @Override protected double pursueSpeed() { return burning() ? 86 : 69; }
+    @Override protected double attackRange() { return 145; }
+    @Override protected int accent() { return burning() ? 0xFF7144 : 0xFFBB52; }
+
+    @Override protected void planAttack(Player player) {
+        attack = attackNumber() % 3 == 0 ? Attack.EMBER_FAN
+                : attackNumber() % 2 == 0 ? Attack.CHARGE : Attack.COMBO;
+        switch (attack) {
+            case COMBO -> configure(.6, .62, burning() ? .6 : .74, BossArt.Anim.ATTACK);
+            case CHARGE -> {
+                chargeSpeed = burning() ? 370 : 330;
+                configure(.85, CHARGE_TIME, .92, BossArt.Anim.SKILL);
+            }
+            case EMBER_FAN -> configure(.84, .52, .82, BossArt.Anim.POWER);
         }
     }
-    // [BLOCK: COMMITTED ATTACK TELEGRAPH] FighterBoss.warning - Show the slash footprint or the longer locked flame-charge lane.
-    @Override protected void warning(Graphics2D g,int cx,int cy){
-        if(!charge){coneWarning(g,cx,cy,94,170);return;}
-        Graphics2D lane=(Graphics2D)g.create();
-        try{lane.translate(x-cx,y-cy);lane.rotate(Math.atan2(aimDy,aimDx));lane.setColor(new Color(255,187,82,65));
-            lane.fillRoundRect(-20,-48,222,96,48,48);lane.setColor(new Color(accent()));lane.drawRoundRect(-20,-48,222,96,48,48);
-        }finally{lane.dispose();}
+
+    @Override protected void strike(Player player, World world, double dt) {
+        switch (attack) {
+            case COMBO -> {
+                if (window(1, .10)) slash(player, world);
+                if (window(2, .36)) slash(player, world);
+            }
+            case CHARGE -> {
+                move(aimDx * chargeSpeed * dt, aimDy * chargeSpeed * dt, world);
+                if (Math.hypot(player.x - x, player.y - y) <= CHARGE_RADIUS
+                        && clearLine(x, y, player.x, player.y, world) && window(2, 0)) {
+                    player.damage(attackDamage(2), x, y);
+                }
+                if (window(1, .08)) chargeEmber(world);
+                if (burning() && window(4, .31)) chargeEmber(world);
+            }
+            case EMBER_FAN -> {
+                if (window(1, .18)) {
+                    double angle = Math.atan2(aimDy, aimDx);
+                    int spread = burning() ? 2 : 1;
+                    for (int i = -spread; i <= spread; i++) bolt(angle + i * .22, 159);
+                    impact(BossArt.SLASH, x + aimDx * 42, y + aimDy * 42, .38);
+                }
+            }
+        }
+    }
+
+    private void slash(Player player, World world) {
+        coneHit(player, world, 94, .087, 1);
+        double sx = x + aimDx * 46, sy = y + aimDy * 46;
+        impact(BossArt.SLASH, sx, sy, .28);
+        Fx.burst(sx, sy - 10, accent(), 9, 70, .2, 0, 1);
+    }
+
+    private void chargeEmber(World world) {
+        if (burning()) groundHazard(x, y, .5, 29, 1, BossArt.SLASH, false, world);
+        Fx.burst(x, y - 10, accent(), 12, 75, .35, -15, 2);
+    }
+
+    @Override protected int strikeFrame(int length) {
+        if (attack != Attack.COMBO) return super.strikeFrame(length);
+        double elapsed = phaseTime();
+        if (elapsed < .10) return 1;
+        if (elapsed < .23) return 2;
+        if (elapsed < .36) return 1;
+        if (elapsed < .49) return 3;
+        return length - 1;
+    }
+
+    @Override protected void warning(Graphics2D g, int cx, int cy) {
+        switch (attack) {
+            case COMBO -> coneWarning(g, cx, cy, 94, 170);
+            case EMBER_FAN -> coneWarning(g, cx, cy, 220, 54);
+            case CHARGE -> {
+                Graphics2D lane = (Graphics2D)g.create();
+                try {
+                    int radius = (int)CHARGE_RADIUS, width = (int)(chargeSpeed * CHARGE_TIME + 2 * radius);
+                    lane.translate(x - cx, y - cy);
+                    lane.rotate(Math.atan2(aimDy, aimDx));
+                    lane.setColor(new Color(accent() | 0x41000000, true));
+                    lane.fillRoundRect(-radius, -radius, width, 2 * radius, 2 * radius, 2 * radius);
+                    lane.setColor(new Color(accent()));
+                    lane.drawRoundRect(-radius, -radius, width, 2 * radius, 2 * radius, 2 * radius);
+                } finally {
+                    lane.dispose();
+                }
+            }
+        }
     }
 }
