@@ -112,12 +112,22 @@ final class Palisade {
     }
     static final class Gate extends Piece implements World.Obstacle {
         final Side side;final Rectangle2D.Double passage,closed;
+        final int inwardX,inwardY;
         private final Rectangle2D.Double empty=new Rectangle2D.Double();
         private boolean open;private double blockedTime;
         // [BLOCK: GATE GEOMETRY] Gate.Gate - Match the blocking leaf to the visible opening, not the whole outside path.
         Gate(Side side,Rectangle2D.Double passage,Rectangle2D.Double closed){
             super(gateBounds(side,closed),side==Side.NORTH||side==Side.SOUTH?closed.getMaxY():closed.getCenterY());
             this.side=side;this.passage=passage;this.closed=closed;
+            inwardX=side==Side.WEST?1:side==Side.EAST?-1:0;
+            inwardY=side==Side.NORTH?1:side==Side.SOUTH?-1:0;
+        }
+        VillageRoute.Spot spot(double inward,double lateral){
+            return new VillageRoute.Spot(closed.getCenterX()+inwardX*inward-inwardY*lateral,
+                    closed.getCenterY()+inwardY*inward+inwardX*lateral);
+        }
+        double inwardDistance(double x,double y){
+            return (x-closed.getCenterX())*inwardX+(y-closed.getCenterY())*inwardY;
         }
         // [BLOCK: OOP ENCAPSULATION] Gate.open - Read gate state without exposing a writable flag.
         boolean open(){return open;}
@@ -128,7 +138,7 @@ final class Palisade {
             Rectangle2D area=new Rectangle2D.Double(closed.x-2,closed.y-2,closed.width+4,closed.height+4);
             if(area.intersects(player.feetBox()))return true;
             for(Enemy enemy:enemies)if(enemy.alive()&&area.intersects(enemy.feetBox()))return true;
-            for(Npc npc:npcs)if(area.intersects(npc.feetBox()))return true;
+            for(Npc npc:npcs)if(npc.visible()&&area.intersects(npc.feetBox()))return true;
             return false;
         }
         // [BLOCK: GATE FEEDBACK] Gate.refuse - Keep the gate open and briefly explain an occupied threshold.

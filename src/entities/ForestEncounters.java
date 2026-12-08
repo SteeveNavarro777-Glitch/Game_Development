@@ -18,6 +18,7 @@ final class ForestEncounters {
     private final Random random;
     private final int[][] reachable;
     private final List<Herd> herds=new ArrayList<>();
+    private final List<TerritoryEncounter> territories;
     // [SECTION: DSA - PARALLEL ARRAYS] Each bounded boar slot owns one actor, a home tile, its herd and a cooldown.
     private final Enemy[] occupants;
     private final Point[] homes;
@@ -29,6 +30,7 @@ final class ForestEncounters {
     // [BLOCK: SEEDED DISTRIBUTION / BFS] ForestEncounters.ForestEncounters - Stratify twelve random herd centers over the map and validate their reachable feet positions.
     ForestEncounters(World world,long seed){
         this.world=world;wildlife=new NightWildlife(world);random=new Random(seed);
+        territories=world.forest.arenas().stream().map(TerritoryEncounter::new).toList();
         Point camp=world.forest.camp(0);reachable=Pathfinder.distances(world,camp.x,camp.y);
         int[] sizes=new int[HERD_COUNT];int total=0;
         for(int i=0;i<sizes.length;i++)sizes[i]=i<4?i+1:1+random.nextInt(4);
@@ -56,17 +58,16 @@ final class ForestEncounters {
     }
     // [BLOCK: ENCAPSULATED CAPACITY] ForestEncounters.capacity - Read the bounded total selected by the current journey's one-to-four-member herd sizes.
     int capacity(){return occupants.length;}
+    int initialPopulation(){return capacity()+territories.size();}
     // [BLOCK: IMMUTABLE HERD RECORDS] ForestEncounters.herds - Expose immutable center/count records without exposing writable home arrays.
     List<Herd> herds(){return List.copyOf(herds);}
+    List<TerritoryEncounter> territories(){return territories;}
     // [BLOCK: REACHABLE SPAWN FILTER] ForestEncounters.free - Reject village land, solids, disconnected pockets and the three boss arenas.
     private boolean free(int c,int r){
         if(!world.inside(c,r)||reachable[r][c]<0||!world.walkable(c,r))return false;
         double x=(c+.5)*World.T,y=(r+.5)*World.T;
         if(!NightWildlife.deepForest(world,x,y)||world.blocked(new Rectangle2D.Double(x-10,y-10,20,10)))return false;
-        for(ForestRegion.Arena arena:world.forest.arenas()){
-            double dx=(c-arena.c())/(double)(arena.rx()+3),dy=(r-arena.r())/(double)(arena.ry()+3);if(dx*dx+dy*dy<1)return false;
-        }
-        return true;
+        return !world.forest.nearEncounter(x,y);
     }
     // [BLOCK: RANDOM HERD MEMBERS] ForestEncounters.nearby - Shuffle free tiles within two cells of the same center so a herd stays together without overlapping feet.
     private List<Point> nearby(int c,int r){
@@ -77,12 +78,20 @@ final class ForestEncounters {
     void populate(List<Enemy> enemies){
         if(populated)throw new IllegalStateException("Forest population already initialized");populated=true;
         for(int slot=0;slot<occupants.length;slot++){occupants[slot]=spawn(homes[slot],herdOf[slot]);enemies.add(occupants[slot]);}
-        for(ForestRegion.Arena arena:world.forest.arenas()){
-            ArenaBoss boss=switch(arena.id()){
-                case 1->new TankBoss(arena);case 2->new MageBoss(arena);case 3->new FighterBoss(arena);
-                default->throw new IllegalArgumentException("Unknown boss arena: "+arena.id());};
-            boss.refreshNightPower(world);enemies.add(boss);
+        for(TerritoryEncounter territory:territories)territory.populate(world,enemies);
+    }
+
+    boolean recallBoss(Player player,List<Enemy> enemies){
+        for(TerritoryEncounter territory:territories)if(territory.recall(player,world,enemies))return true;
+        return false;
+    }
+
+    String shrinePrompt(Player player){
+        for(TerritoryEncounter territory:territories){
+            String prompt=territory.shrinePrompt(player);
+            if(prompt!=null)return prompt;
         }
+        return null;
     }
     // [BLOCK: BOUNDED RESPAWN] ForestEncounters.update - Replenish empty herd slots after a delay, on randomized nearby free ground outside Agyu's view.
     void update(double dt,Player player,List<Enemy> enemies){

@@ -8,7 +8,7 @@ import java.util.List;
 
 /** Agyu. Units are art pixels. Smoothness comes from: acceleration, render interpolation, dust, hit-stop, shake. */
 public final class Player implements Drawable, Damageable {
-    public enum State { IDLE, WALK, RUN, DASH, ATTACK, GUARD, DRINK, HURT, DEAD }
+    public enum State { IDLE, WALK, RUN, DASH, ATTACK, GUARD, BASH, DRINK, HURT, DEAD }
     public enum Dir { DOWN, UP, LEFT, RIGHT }
 
     static final double WALK_SPEED = 92, RUN_SPEED = 150;       // art pixels per second
@@ -31,6 +31,7 @@ public final class Player implements Drawable, Damageable {
     // [SECTION: OOP - COMPOSITION] Player owns these focused movement/resource/combat components.
     private final SpearAttack spear = new SpearAttack();
     private final ShieldGuard shield = new ShieldGuard();
+    private final ShieldBash bash = new ShieldBash();
     private final JumpMotion jump = new JumpMotion();
     private final EnergyMeter energy = new EnergyMeter();
     private final DashMotion dash = new DashMotion();
@@ -50,7 +51,43 @@ public final class Player implements Drawable, Damageable {
         this.x = px = x; this.y = py = y;
         inventory.add(Inventory.Item.SPEAR, 1);inventory.add(Inventory.Item.SHIELD, 1);
         inventory.add(Inventory.Item.HEALTH_POTION, 3);
+        addCoins(1000);
         inventory.add(Inventory.Item.ENERGY_POTION, 3);inventory.add(Inventory.Item.SHIELD_POTION, 2);
+    }
+
+    JourneySave.Hero checkpoint(){
+        Inventory.Item[] items=Inventory.Item.values();
+        int[] counts=new int[items.length];
+        for(Inventory.Item item:items)counts[item.ordinal()]=inventory.count(item);
+        Inventory.Item[] slots=new Inventory.Item[Hotbar.SIZE];
+        for(int i=0;i<slots.length;i++)slots[i]=hotbar.item(i);
+        EquipmentLoadout.Gear[] gear=EquipmentLoadout.Gear.values();
+        EquipmentLoadout.Level[] owned=new EquipmentLoadout.Level[gear.length],equipped=owned.clone();
+        for(EquipmentLoadout.Gear type:gear){
+            owned[type.ordinal()]=equipment.ownedLevel(type);
+            equipped[type.ordinal()]=equipment.level(type);
+        }
+        return new JourneySave.Hero(x,y,dir,hp,energy.value(),energy.exhausted(),energy.recoveryDelay(),
+                protection.value(),coins(),counts,slots,hotbar.selectedIndex(),owned,equipped);
+    }
+
+    void restore(JourneySave.Hero saved,World world){
+        x=saved.x();y=saved.y();dir=saved.facing();
+        if(world.blocked(feetBox())){x=World.SPAWN_X;y=World.SPAWN_Y;}
+        savePrev();hp=Math.min(maxHp,saved.health());
+        energy.restoreProgress(saved.energy(),saved.exhausted(),saved.energyDelay());
+        protection.restore();protection.absorb(ShieldMeter.MAX-saved.shield());
+        if(coins()>0)wallet.spend(coins());
+        if(saved.coins()>0)addCoins(saved.coins());
+        for(Inventory.Item item:Inventory.Item.values())inventory.restoreCount(item,saved.counts()[item.ordinal()]);
+        for(int i=0;i<Hotbar.SIZE;i++)hotbar.clear(i);
+        for(int i=0;i<Hotbar.SIZE;i++)if(saved.slots()[i]!=null)hotbar.assign(i,saved.slots()[i]);
+        hotbar.select(saved.selected());
+        EquipmentLoadout.Level[] levels=EquipmentLoadout.Level.values();
+        for(EquipmentLoadout.Gear type:EquipmentLoadout.Gear.values()){
+            for(int i=1;i<=saved.owned()[type.ordinal()].ordinal();i++)equipment.upgrade(type,levels[i]);
+            equipment.equip(type,saved.equipped()[type.ordinal()]);
+        }
     }
     // [BLOCK: OOP: ENCAPSULATION] Player.health - Read current private health through the damage contract.
     public int health() { return hp; }
@@ -118,19 +155,37 @@ public final class Player implements Drawable, Damageable {
         if(item==null||inventory.count(item)==0)return false;
         hotbar.assign(slot,item);itemMessageTime=0;
         if(drink.active()&&drink.item()!=item)cancelDrink();
-        if(state==State.ATTACK&&item!=Inventory.Item.SPEAR){resetCombo();setState(State.IDLE);}return true;
+        if(item!=Inventory.Item.SPEAR&&(state==State.ATTACK||comboGrace>0)){
+            resetCombo();if(state==State.ATTACK)setState(State.IDLE);
+        }
+        if(item!=Inventory.Item.SHIELD){bash.cancel();if(state==State.BASH)setState(State.IDLE);}
+        return true;
     }
     // [BLOCK: INVENTORY GEAR EQUIP] Player.equipGear - Equip only an owned smith tier and bind its generic gear item to the chosen quick slot.
     boolean equipGear(int slot,Inventory.Item item,EquipmentLoadout.Level level){
         EquipmentLoadout.Gear gear=item==Inventory.Item.SPEAR?EquipmentLoadout.Gear.SPEAR:
                 item==Inventory.Item.SHIELD?EquipmentLoadout.Gear.SHIELD:null;
+        EquipmentLoadout.Level previous=gear==null?null:equipment.level(gear);
         if(gear==null||inventory.count(item)==0||!equipment.equip(gear,level)){
             message("That gear tier is not owned");return false;
+        }
+        if(gear==EquipmentLoadout.Gear.SPEAR&&previous!=level){
+            resetCombo();
+            if(state==State.ATTACK)setState(State.IDLE);
+        }
+        if(gear==EquipmentLoadout.Gear.SHIELD&&previous!=level){
+            bash.cancel();
+            if(state==State.BASH)setState(State.IDLE);
         }
         equipItem(slot,item);message(level.label+" "+gear.label+" equipped",2.5);return true;
     }
     // [BLOCK: INVENTORY STOW] Player.clearSlot - Remove a quick reference while retaining every item quantity in the bag.
-    void clearSlot(int slot){hotbar.clear(slot);itemMessageTime=0;if(drink.active())cancelDrink();if(state==State.ATTACK){resetCombo();setState(State.IDLE);}}
+    void clearSlot(int slot){
+        hotbar.clear(slot);itemMessageTime=0;
+        if(drink.active())cancelDrink();
+        if(state==State.ATTACK){resetCombo();setState(State.IDLE);}
+        if(hotbar.selectedItem()!=Inventory.Item.SHIELD){bash.cancel();if(state==State.BASH)setState(State.IDLE);}
+    }
     // [BLOCK: INVENTORY USE AVAILABILITY] Player.inventoryCanUse - Enable the inventory use action only for owned, useful potions and stable player states.
     boolean inventoryCanUse(Inventory.Item item){return item!=null&&item.potion()&&alive()&&inventory.count(item)>0&&potionUseful(item)&&potionCooldown<=1e-9&&!airborne()&&
         (state==State.IDLE||state==State.WALK||state==State.RUN||state==State.GUARD);}
@@ -139,7 +194,7 @@ public final class Player implements Drawable, Damageable {
     // [BLOCK: ITEM ACTION / ENCAPSULATION] Player.usePotion - Start a validated raise-sip-lower action; consumption happens only at the sip.
     boolean usePotion(Inventory.Item item) {
         if(item==null||!item.potion()||!alive())return false;
-        if(state==State.DASH||state==State.ATTACK||state==State.GUARD||state==State.HURT||state==State.DRINK||airborne()){
+        if(state==State.DASH||state==State.ATTACK||state==State.GUARD||state==State.BASH||state==State.HURT||state==State.DRINK||airborne()){
             message("Cannot drink during this action");return false;
         }
         if(potionCooldown>1e-9){message("Potion is not ready yet");return false;}
@@ -170,7 +225,12 @@ public final class Player implements Drawable, Damageable {
         if(input.swapFrom>=0)hotbar.swap(input.swapFrom,input.swapTo);
         Inventory.Item item=hotbar.selectedItem();boolean owned=inventory.count(item)>0;
         if(item!=previousItem)itemMessageTime=0;
-        if(state==State.ATTACK&&item!=Inventory.Item.SPEAR){resetCombo();setState(State.IDLE);}
+        if(item!=Inventory.Item.SPEAR&&(state==State.ATTACK||comboGrace>0)){
+            resetCombo();if(state==State.ATTACK)setState(State.IDLE);
+        }
+        if(item!=Inventory.Item.SHIELD&&(item!=previousItem||state==State.BASH)){
+            bash.cancel();if(state==State.BASH)setState(State.IDLE);
+        }
         boolean guarding=inventory.count(Inventory.Item.SHIELD)>0&&(input.guard||
                 item==Inventory.Item.SHIELD&&owned&&(input.primary||input.pressed(KeyHandler.ATTACK)));
         if(drink.active()&&(item!=drink.item()||guarding||input.pressed(KeyHandler.DASH)||input.pressed(KeyHandler.JUMP)))cancelDrink();
@@ -193,7 +253,7 @@ public final class Player implements Drawable, Damageable {
     // [BLOCK: FUNCTION] Player.comboStep - Handle combo step for Player.
     int comboStep() { return state == State.ATTACK || comboGrace > 0 ? spear.stage() + 1 : 0; }
     // [BLOCK: FUNCTION] Player.comboName - Handle combo name for Player.
-    String comboName() { return comboStep() == 0 ? "" : SpearAttack.name(spear.stage()); }
+    String comboName() { return comboStep() == 0 ? "" : spear.name(); }
     // [BLOCK: FUNCTION] Player.feetBox - Handle feet box for Player.
     Rectangle2D.Double feetBox() { return new Rectangle2D.Double(x-5*GameScale.AGYU,y-6*GameScale.AGYU,10*GameScale.AGYU,6*GameScale.AGYU); }
 
@@ -207,6 +267,7 @@ public final class Player implements Drawable, Damageable {
         invincible = Math.max(0, invincible - dt);
         comboGrace = Math.max(0, comboGrace - dt);
         shield.update(dt);
+        bash.tick(dt);
         dash.updateCooldown(dt);
         if (alive()) energy.update(dt, state != State.RUN && state != State.DASH);
         boolean wasAirborne = jump.airborne();
@@ -233,7 +294,7 @@ public final class Player implements Drawable, Damageable {
         }
         if (keys.pressed(KeyHandler.DASH) && !keys.guard && !wasAirborne && !jump.airborne()
                 && dash.ready() && energy.spend(DashMotion.COST)) {
-            resetCombo();
+            resetCombo();bash.cancel();
             dir = facingFor(keys);
             double dx = (keys.right ? 1 : 0) - (keys.left ? 1 : 0);
             double dy = (keys.down ? 1 : 0) - (keys.up ? 1 : 0);
@@ -246,15 +307,26 @@ public final class Player implements Drawable, Damageable {
         // Guard wins simultaneous ground inputs, but never snaps an airborne hop down.
         boolean freeToJump = state == State.IDLE || state == State.WALK || state == State.RUN;
         if (keys.pressed(KeyHandler.JUMP) && freeToJump && !keys.guard && !wasAirborne) {
-            resetCombo();jump.begin();
+            resetCombo();bash.cancel();jump.begin();
         }
         if (jump.airborne()) resetCombo();
         if (keys.guard && !jump.airborne()) {
-            // Shield input has priority and cancels any current or queued swing.
             resetCombo();
-            if (state != State.GUARD) { vx = vy = 0; setState(State.GUARD); }
+            if (state != State.GUARD) {
+                bash.cancel();vx=vy=0;shield.raise();setState(State.GUARD);
+            }
             dir = facingFor(keys);
             moveFromInput(dt, keys, world, WALK_SPEED * equipment.guardMoveMultiplier());
+            return;
+        }
+        if (state == State.BASH) {
+            if (keys.pressed(KeyHandler.USE_ITEM)) bash.queue(facingFor(keys));
+            updateShieldBash(previousTime,world,enemies);
+            return;
+        }
+        if (!wasAirborne && !jump.airborne() && keys.pressed(KeyHandler.USE_ITEM)
+                && heldItem()==Inventory.Item.SHIELD){
+            beginShieldBash(facingFor(keys),false);
             return;
         }
         if (state == State.GUARD) setState(State.IDLE);
@@ -269,10 +341,10 @@ public final class Player implements Drawable, Damageable {
             move(direction[0] * lunge * dt, direction[1] * lunge * dt, world);
             vx = vy = 0;
             spear.update(this, previousTime, stateTime, enemies);
-            if (attackBuffer > 0 && stateTime >= SpearAttack.chainAt(spear.stage())) {
+            if (attackBuffer > 0 && stateTime >= spear.chainAt()) {
                 beginAttack();
             } else if (stateTime >= spear.duration()) {
-                nextCombo = (spear.stage() + 1) % SpearAttack.STAGES;
+                nextCombo = spear.nextStage();
                 spear.cancel();
                 setState(State.IDLE);
                 comboGrace = .30;
@@ -298,6 +370,24 @@ public final class Player implements Drawable, Damageable {
         } else if (Math.hypot(vx, vy) < 8) setState(State.IDLE);
     }
 
+    // [BLOCK: SHIELD COMBO] Use the selected shield for a committed two-strike chain.
+    private void beginShieldBash(Dir direction,boolean chaining){
+        resetCombo();
+        dir=direction;
+        bash.begin(equipment.level(EquipmentLoadout.Gear.SHIELD),chaining);
+        setState(State.BASH);stateTime=0;vx=vy=0;
+    }
+
+    private void updateShieldBash(double previous,World world,List<Enemy> enemies){
+        double[] facing=vec();
+        double travel=bash.travel(previous,stateTime);
+        move(facing[0]*travel,facing[1]*travel,world);
+        bash.update(this,previous,stateTime,facing[0],facing[1],enemies);
+        if(stateTime<bash.duration())return;
+        if(bash.queued()!=null)beginShieldBash(bash.queued(),true);
+        else{bash.finish();setState(State.IDLE);}
+    }
+
     // [BLOCK: FUNCTION] Player.updateDash - Advance update dash state with elapsed time.
     private void updateDash(double dt, World world) {
         double travel = dash.advance(dt);
@@ -309,7 +399,8 @@ public final class Player implements Drawable, Damageable {
             double beforeX = x, beforeY = y;
             move(mx, my, world);
             if (Math.hypot(x - trailX, y - trailY) >= 11 || i == steps - 1) {
-                BufferedImage body = HeldItemArt.ghost(heldItem(),dir,HeldItemArt.walkPose(animTime,true));
+                BufferedImage body = HeldItemArt.dashFrame(heldItem(),dir,HeldItemArt.walkPose(animTime,true),
+                        equipment.level(EquipmentLoadout.Gear.SPEAR),equipment.level(EquipmentLoadout.Gear.SHIELD));
                 DashEffects.emit(trailX, trailY, x, y, body); trailX = x; trailY = y;
             }
             if (Math.abs(x - beforeX - mx) > 1e-6 || Math.abs(y - beforeY - my) > 1e-6) {
@@ -354,14 +445,14 @@ public final class Player implements Drawable, Damageable {
 
     // [BLOCK: COMBAT: COMPOSITION] Player.beginAttack - Start the selected spear move and reset matching combo timers.
     private void beginAttack() {
-        int stage = state == State.ATTACK ? (spear.stage() + 1) % SpearAttack.STAGES :
+        int stage = state == State.ATTACK ? spear.nextStage() :
                 comboGrace > 0 ? nextCombo : 0;
         dir = bufferedDir;
         setState(State.ATTACK);
         stateTime = 0;
         attackBuffer = comboGrace = 0;
         vx = vy = 0;
-        spear.begin(stage);
+        spear.begin(stage,equipment.level(EquipmentLoadout.Gear.SPEAR));
     }
 
     // [BLOCK: FUNCTION] Player.approach - Handle approach for Player.
@@ -405,7 +496,7 @@ public final class Player implements Drawable, Damageable {
         if (dmg <= 0 || state == State.DEAD || state == State.DASH) return;
         if (blocksFrom(fromX, fromY)) { shield.block(this); return; }
         if (invincible > 0) return;
-        resetCombo();cancelDrink();
+        resetCombo();bash.cancel();cancelDrink();
         int previousProtection=protection.value();dmg=protection.absorb(dmg);
         if(previousProtection!=protection.value())potionEffects.play(Inventory.Item.SHIELD_POTION);
         hp -= dmg; invincible = 1.0;
@@ -438,29 +529,45 @@ public final class Player implements Drawable, Damageable {
         boolean attacking = state == State.ATTACK;
         EquipmentLoadout.Level spearLevel=equipment.level(EquipmentLoadout.Gear.SPEAR);
         EquipmentLoadout.Level shieldLevel=equipment.level(EquipmentLoadout.Gear.SHIELD);
-        if (attacking && spear.behindBody(dir, stateTime)) spear.draw(g, sx, sy, dir, stateTime,spearLevel);
-        int leanX = attacking ? SpearAttack.bodyOffsetX(dir, stateTime, spear.stage()) : 0;
-        int leanY = attacking ? SpearAttack.bodyOffsetY(dir, stateTime, spear.stage()) : 0;
+        SpearAttack.Pose attackPose = attacking ? spear.pose(dir, stateTime) : null;
+        CombatBody.Frame attackBody = attacking ? spear.body(dir, stateTime) : null;
+        Dir attackFacing = attacking ? spear.poseDirection(dir,stateTime) : dir;
+        boolean behindBody = attacking && Math.sin(attackPose.angle()) < -.12;
+        if (attacking) {
+            spear.drawTrail(g,sx,sy,dir,stateTime);
+            if (behindBody) spear.drawWeapon(g,sx,sy,attackFacing,attackPose);
+        }
+        int leanX = attacking ? spear.bodyOffsetX(dir, stateTime) : 0;
+        int leanY = attacking ? spear.bodyOffsetY(dir, stateTime) : 0;
+        if(state==State.BASH){
+            int lean=bash.lean(stateTime);
+            leanX=switch(dir){case LEFT->-lean;case RIGHT->lean;default->0;};
+            leanY=switch(dir){case UP->-lean;case DOWN->lean;default->0;};
+        }
         Inventory.Item held=heldItem();
         // Every non-combat state uses one complete supplied sprite at the same native foot anchor.
         boolean selectedBody=state!=State.DEAD&&state!=State.ATTACK;
         if(selectedBody){
             boolean moving=Math.hypot(vx,vy)>3;
-            if(state==State.GUARD)HeldItemArt.drawGuard(g,sx,sy,held,dir,gaitDistance,moving,spearLevel,shieldLevel);
+            if(state==State.GUARD||state==State.BASH)
+                HeldItemArt.drawGuard(g,sx+leanX,sy+leanY,held,dir,gaitDistance,moving,spearLevel,shieldLevel);
             else if(drinking())HeldItemArt.drawDrinking(g,sx,sy,held,dir,drink.pose(),animTime,moving,spearLevel,shieldLevel);
             else if(state==State.HURT)HeldItemArt.drawHurt(g,sx,sy,dir,stateTime,spearLevel,shieldLevel);
-            else if(state==State.DASH)HeldItemArt.draw(g,sx,sy,held,dir,HeldItemArt.walkPose(animTime,true),spearLevel,shieldLevel);
+            else if(state==State.DASH)
+                HeldItemArt.drawFrame(g,sx,sy,HeldItemArt.dashFrame(held,dir,HeldItemArt.walkPose(animTime,true),spearLevel,shieldLevel));
             else if((state==State.WALK||state==State.RUN)&&moving&&!airborne()){
                 if(state==State.RUN)HeldItemArt.drawRun(g,sx,sy,held,dir,gaitDistance,spearLevel,shieldLevel);
                 else HeldItemArt.drawWalk(g,sx,sy,held,dir,gaitDistance,spearLevel,shieldLevel);
             }else HeldItemArt.draw(g,sx,sy,held,dir,airborne()?0:HeldItemArt.walkPose(animTime,false),spearLevel,shieldLevel);
         }else{
-            BufferedImage image=state==State.DEAD?Assets.die[dir.ordinal()]:CombatBody.frame(dir,spear.stage(),stateTime).image();
+            BufferedImage image=state==State.DEAD?Assets.die[dir.ordinal()]:
+                    GearPoseArt.attackBody(attackBody.image(),attackFacing,shieldLevel);
             g.drawImage(image,sx-image.getWidth()/2+leanX,sy-image.getHeight()+1+leanY,null);
         }
-        if (attacking && !spear.behindBody(dir, stateTime)) spear.draw(g, sx, sy, dir, stateTime,spearLevel);
-        if (state == State.GUARD) shield.drawImpact(g,sx,sy,dir,
-                equipment.level(EquipmentLoadout.Gear.SHIELD));
+        if (attacking && !behindBody && spear.drawWeapon(g,sx,sy,attackFacing,attackPose))
+            attackBody.drawGrip(g,sx-32+leanX,sy-63+leanY);
+        if (state == State.GUARD) shield.drawImpact(g,sx,sy,dir,shieldLevel);
+        if (state == State.BASH) bash.draw(g,sx+leanX,sy+leanY,dir,stateTime);
         g.setComposite(original);
         }finally{g.dispose();}
     }

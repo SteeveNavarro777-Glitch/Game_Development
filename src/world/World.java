@@ -131,6 +131,7 @@ public final class World {
         for (Tree tree : trees) index(tree);
         for (Building house : buildings) index(house);
         for (Prop prop : props) index(prop);
+        for (Obstacle pillar : forest.shrineFootprints()) index(pillar);
         for(Palisade.Gate gate:palisade.gates())index(gate);
         rebuildNavigation();collisionChecks = 0;
     }
@@ -154,8 +155,11 @@ public final class World {
     }
     // [BLOCK: DSA - NAVIGATION CACHE] World.rebuildNavigation - Refresh collision-aware nodes only when the world or a gate changes.
     private void rebuildNavigation(){
+        refreshNavigation(0,0,cols-1,rows-1);
+    }
+    private void refreshNavigation(int left,int top,int right,int bottom){
         long saved=collisionChecks;
-        for(int r=0;r<rows;r++)for(int c=0;c<cols;c++){
+        for(int r=top;r<=bottom;r++)for(int c=left;c<=right;c++){
             boolean precise=bridgeApproach(c,r)||palisade.openPassageNear(c,r)||c==0||r==0||c==cols-1||r==rows-1;
             navigation[r][c]=precise?!blocked(new Rectangle2D.Double((c+.5)*T-10,(r+.5)*T-10,20,10)):
                     !blocked(new Rectangle2D.Double(c*T-10,r*T-10,T+20,T+10));
@@ -166,10 +170,18 @@ public final class World {
     long navigationVersion(){return navigationVersion;}
     // [BLOCK: SAFE GATE INTERACTION] World.interactGate - Toggle a nearby leaf after checking player state and every living actor in its threshold.
     boolean interactGate(Player player,List<Enemy> enemies,List<Npc> npcs){
+        return interactGate(player,enemies,npcs,null);
+    }
+    boolean interactGate(Player player,List<Enemy> enemies,List<Npc> npcs,VillageWatch watch){
         if(!player.alive()||player.airborne()||player.dashing()||player.state==Player.State.HURT||player.state==Player.State.ATTACK)return false;
         Palisade.Gate gate=palisade.nearest(player.x,player.y);if(gate==null)return false;
-        if(gate.open()&&gate.occupied(player,enemies,npcs)){gate.refuse();return true;}
-        gate.toggle();rebuildNavigation();return true;
+        if(gate.open()&&(gate.occupied(player,enemies,npcs)||(watch!=null&&watch.guardsAtLeaf(gate)))){gate.refuse();return true;}
+        toggleGate(gate);return true;
+    }
+    void toggleGate(Palisade.Gate gate){
+        gate.toggle();
+        Rectangle2D area=gate.passage;
+        refreshNavigation(col(area.getMinX())-1,row(area.getMinY())-1,col(area.getMaxX()),row(area.getMaxY()));
     }
     // [BLOCK: FUNCTION] World.bridgeApproach - Handle bridge approach for World.
     private boolean bridgeApproach(int c,int r){
@@ -322,14 +334,15 @@ public final class World {
     boolean walkable(int c,int r){return inside(c,r)&&navigation[r][c];}
 
     // [BLOCK: COLLISION: INDEXED SEARCH] World.blocked - Query solid terrain and nearby bucket colliders.
-    boolean blocked(Rectangle2D box) {
+    boolean blocked(Rectangle2D box){return blocked(box,null);}
+    boolean blocked(Rectangle2D box,Building doorway) {
         int c0=col(box.getMinX()),c1=col(Math.nextDown(box.getMaxX()));
         int r0=row(box.getMinY()),r1=row(Math.nextDown(box.getMaxY()));
         for(int r=r0;r<=r1;r++)for(int c=c0;c<=c1;c++){
             if(solidTile(c,r))return true;
             for(Obstacle object:buckets.get(r*cols+c)){
                 collisionChecks++;
-                if(object.collider().intersects(box))return true;
+                if(object.collider().intersects(box)&&(object!=doorway||!doorway.admits(box)))return true;
             }
         }
         return false;
@@ -342,12 +355,14 @@ public final class World {
         for(Tree tree:trees)if(tree.trunk.intersects(box))return true;
         for(Building house:buildings)if(house.footprint.intersects(box))return true;
         for(Prop prop:props)if(prop.footprint.intersects(box))return true;
+        for(Obstacle pillar:forest.shrineFootprints())if(pillar.collider().intersects(box))return true;
         for(Palisade.Gate gate:palisade.gates())if(gate.collider().intersects(box))return true;
         return false;
     }
     // [BLOCK: LANDSCAPE CULLING] World.collectLandscape - Append visible timber defenses and the cached mountain/waterfall to depth sorting.
     void collectLandscape(List<Drawable> target,int cx,int cy,int width,int height){
         palisade.collect(target,cx,cy,width,height);mountain.collect(target,cx,cy,width,height);
+        forest.collectShrines(target,cx,cy,width,height);
     }
     // [BLOCK: FUNCTION] World.drawGround - Render draw ground using the current graphics state.
     void drawGround(Graphics2D g,int cx,int cy,int vw,int vh,double time) {
@@ -358,7 +373,9 @@ public final class World {
         int r0=Math.max(0,Math.floorDiv(cy,T)),r1=Math.min(rows-1,Math.floorDiv(cy+vh,T));
         for(int r=r0;r<=r1;r++)for(int c=c0;c<=c1;c++){
             int kind=tile[r][c],v=variant[r][c],x=c*T-cx,y=r*T-cy;
-            BufferedImage image=kind==WATER&&mountain.underMouth(c,r)?ForestRegion.ground(v):switch(kind){
+            ArenaBiome biome=forest.biomeAt(c,r);
+            BufferedImage image=biome!=null&&(kind==DIRT||kind==GRASS)?biome.tile(kind==DIRT,v):
+                    kind==WATER&&mountain.underMouth(c,r)?ForestRegion.ground(v):switch(kind){
                 case DIRT,WATER,PAVING,GATE,CULVERT->RpgTerrain.tile(this,c,r,time);
                 case BRIDGE->VillageArt.bridge;
                 case MOUNTAIN->ForestRegion.ground(v);
@@ -375,6 +392,7 @@ public final class World {
                 if(d[0]<0)g.fillRect(x,y,thick,T);if(d[0]>0)g.fillRect(x+T-thick,y,thick,T);
             }
         }
+        forest.drawShrines(g,cx,cy,vw,vh);
         for(FarmPlot garden:gardens)if(garden.bounds.intersects(cx,cy,vw,vh))garden.draw(g,cx,cy);
 
     }
@@ -404,14 +422,31 @@ public final class World {
         }
     }
     static final class Building implements Drawable,Obstacle {
+        private static final Color SHADOW=new Color(0,0,0,60);
         final double x,y;
         final int style;
         final Rectangle2D.Double footprint;
+        private final HouseDoorArt door;
+        private double doorProgress;
+        private boolean sheltered;
         // [BLOCK: FUNCTION] World.Building - Initialize Building state.
         Building(double x,double y,int style){
             this.x=x;this.y=y;this.style=style;
+            door=VillageArt.doors[style];
             double scale=style<4?GameScale.TRADITIONAL_HOME:1;
             footprint=new Rectangle2D.Double(x-73*scale,y-74*scale,146*scale,74*scale);
+        }
+        double doorX(){return door==null?x:x+door.x+door.width/2.0-112;}
+        double doorY(){return door==null?y-24:y+Math.min(-9,door.y+door.height-191);}
+        int doorTop(){return door==null?-50:door.y-191;}
+        int doorWidth(){return door==null?16:door.width;}
+        void doorProgress(double progress){doorProgress=progress;}
+        double doorProgress(){return doorProgress;}
+        boolean sheltered(){return sheltered;}
+        void sheltered(boolean occupied){sheltered=occupied;}
+        private boolean admits(Rectangle2D box){
+            return doorProgress>=1&&box.getMinX()>=doorX()-6&&box.getMaxX()<=doorX()+6
+                    &&box.getMinY()>=doorY()-5;
         }
         // [BLOCK: FUNCTION] World.collider - Expose a static collision footprint through the Obstacle contract.
         public Rectangle2D.Double collider(){return footprint;}
@@ -422,8 +457,10 @@ public final class World {
             BufferedImage image=VillageArt.houses[style];
             int sx=(int)Math.round(x)-cx,sy=(int)Math.round(y)-cy;
             double scale=style<4?GameScale.TRADITIONAL_HOME:1;
-            g.setColor(new Color(0,0,0,60));g.fillOval(sx-(int)Math.round(81*scale),sy-(int)Math.round(12*scale),(int)Math.round(162*scale),(int)Math.round(20*scale));
-            g.drawImage(image,sx-image.getWidth()/2,sy-image.getHeight()+1,null);
+            g.setColor(SHADOW);g.fillOval(sx-(int)Math.round(81*scale),sy-(int)Math.round(12*scale),(int)Math.round(162*scale),(int)Math.round(20*scale));
+            int left=sx-image.getWidth()/2,top=sy-image.getHeight()+1;
+            g.drawImage(image,left,top,null);
+            if(door!=null)door.draw(g,left,top,doorProgress);
         }
     }
     static final class Tree implements Drawable,Obstacle {

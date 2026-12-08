@@ -36,8 +36,8 @@ final class TitleMenu {
     private static final String[][] CONTROLS = {
         {"WASD / ARROWS", "Move"}, {"LEFT CLICK / J", "Attack with spear"}, {"RIGHT CLICK", "Guard with shield"},
         {"SHIFT / Q", "Sprint / dash (Q or Ctrl)"}, {"SPACE", "Jump"},
-        {"E", "Interact / trade"}, {"I / 1–9", "Inventory / quick slots"}, {"F", "Use selected potion"},
-        {"M / TAB", "Map / journal"}, {"ESC / P", "Pause (T for title)"}
+        {"E / ENTER", "Interact / advance dialogue"}, {"I / 1–9", "Inventory / quick slots"}, {"F", "Drink potion / shield bash"},
+        {"M / TAB", "Map / journal"}, {"ESC / P", "Pause menu"}
     };
 
     private final Artwork art;
@@ -45,6 +45,7 @@ final class TitleMenu {
     private Page page = Page.MAIN;
     private int selected, hovered = -1, nextTip, loadingTip;
     private boolean canContinue, musicEnabled = true, soundEnabled = true;
+    private String saveNotice;
     private final TitleAnimation backgroundAnimation;
     private double backgroundTime;
     private double animationTime;
@@ -70,6 +71,7 @@ final class TitleMenu {
     boolean canContinue() { return canContinue; }
     boolean musicEnabled() { return musicEnabled; }
     boolean soundEnabled() { return soundEnabled; }
+    void saveNotice(String notice){saveNotice=notice;}
 
     void beginLoading() {
         loadingTip = nextTip++ % art.tips.length;
@@ -96,7 +98,7 @@ final class TitleMenu {
                 return enter ? activateMain(selected) : Action.NONE;
             case SETTINGS:
                 if (up || down) { selected = 1 - selected; hovered = -1; }
-                if (across || enter) toggle(selected);
+                if (across || enter) toggleSetting(selected,true);
                 break;
             case EXIT_CONFIRM:
                 if (across) { selected = 1 - selected; hovered = -1; }
@@ -122,7 +124,7 @@ final class TitleMenu {
         if (target == -2) return back();
         return switch (page) {
             case MAIN -> activateMain(target);
-            case SETTINGS -> { selected = target; toggle(target); yield Action.NONE; }
+            case SETTINGS -> { selected = target; toggleSetting(target,true); yield Action.NONE; }
             case EXIT_CONFIRM -> confirmExit(target);
             default -> Action.NONE;
         };
@@ -168,10 +170,18 @@ final class TitleMenu {
         };
     }
 
-    private void toggle(int index) {
+    static int settingsTargetAt(int x,int y){
+        if(SETTINGS_BACK.contains(x,y))return -2;
+        for(int i=0;i<TOGGLES.length;i++)if(TOGGLES[i].contains(x,y))return i;
+        return -1;
+    }
+
+    void playClick(){audio.click(soundEnabled);}
+
+    void toggleSetting(int index,boolean inLobby) {
         if (index == 0) {
             musicEnabled = !musicEnabled;
-            audio.setMusic(musicEnabled);
+            audio.setMusic(inLobby&&musicEnabled);
         } else {
             soundEnabled = !soundEnabled;
             ForestAudio.setEnabled(soundEnabled);
@@ -215,7 +225,7 @@ final class TitleMenu {
         g.setColor(new Color(3, 7, 13, 194));
         g.fillRect(0, 0, WIDTH, HEIGHT);
         switch (page) {
-            case SETTINGS -> drawSettings(g);
+            case SETTINGS -> drawSettings(g,hovered>=0?hovered:selected,false);
             case HOW_TO_PLAY -> drawControls(g);
             case CREDITS -> drawCredits(g);
             case EXIT_CONFIRM -> {
@@ -238,19 +248,20 @@ final class TitleMenu {
         }
         if (page == Page.MAIN) {
             focus(g, BUTTONS[hovered >= 0 ? hovered : selected], 14, 5);
+            if(saveNotice!=null)center(g,saveNotice,WIDTH/2,352,DETAIL,GOLD);
         }
     }
 
-    private void drawSettings(Graphics2D g) {
+    void drawSettings(Graphics2D g,int focused,boolean backFocused) {
         image(g, art.settings, SETTINGS);
         boolean[] states = {musicEnabled, soundEnabled};
-        int focused = hovered >= 0 ? hovered : selected;
         for (int i = 0; i < TOGGLES.length; i++) {
             Rectangle toggle = TOGGLES[i];
             image(g, art.toggles[i][states[i] ? 1 : 0], toggle);
             center(g, states[i] ? "ON" : "OFF", toggle.x + (states[i] ? 50 : 25), toggle.y + 23,
                     LABEL, i == focused ? GOLD : CREAM);
         }
+        if(backFocused)focus(g,SETTINGS_BACK,2,2);
     }
 
     private void drawControls(Graphics2D g) {

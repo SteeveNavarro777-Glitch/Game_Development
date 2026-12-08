@@ -43,7 +43,9 @@ public class Assets {
         WildlifeArt.load();
         WaterfallArt.load();
         VillageArt.load();
+        VillageGuardArt.load();
         BossArt.load();
+        BossMinionArt.load();
         PotionArt.load();
         HeldItemArt.load();
         front=HeldItemArt.ghost(Inventory.Item.SPEAR,Player.Dir.DOWN,0);

@@ -31,14 +31,18 @@ final class ComboEffects {
     private static final class Ghost {
         BufferedImage image;
         double x,y,life,max;
-        int stage,dx,dy;
+        int dx,dy;
+        Color color;
     }
     private static final class Ring {
         double x,y,life,max,radius;
+        Color color;
     }
     private static final class Impact {
         double x,y,life,max;
         int stage;
+        Color color;
+        EquipmentLoadout.Level level;
     }
     // [BLOCK: FUNCTION] ComboEffects.ComboEffects - Prevent instances of this static helper class.
     private ComboEffects(){}
@@ -65,40 +69,58 @@ final class ComboEffects {
     static void step(int stage,Player.Dir dir,double previous,double current,double x,double y,
             double tipX,double tipY,BufferedImage body,double offsetX,double offsetY){
         stage(stage);
+        step(stage,dir,previous,current,x,y,tipX,tipY,body,offsetX,offsetY,COLORS[stage].getRGB(),EquipmentLoadout.Level.BASIC);
+    }
+
+    static void step(int stage,Player.Dir dir,double previous,double current,double x,double y,
+            double tipX,double tipY,BufferedImage body,double offsetX,double offsetY,int color,EquipmentLoadout.Level level){
         if(current<=previous)return;
         for(double event:GHOST_EVENTS[stage])if(crossed(previous,current,event)&&body!=null){
             if(ghosts.size()<MAX_GHOSTS){
                 Ghost ghost=new Ghost();ghost.image=body;
-                ghost.x=x+offsetX;ghost.y=y+offsetY;ghost.stage=stage;
+                ghost.x=x+offsetX;ghost.y=y+offsetY;ghost.color=new Color(color);
                 ghost.life=ghost.max=stage>=4?.22:.16;
                 ghost.dx=dir==Player.Dir.LEFT?-1:dir==Player.Dir.RIGHT?1:0;
                 ghost.dy=dir==Player.Dir.UP?-1:dir==Player.Dir.DOWN?1:0;
                 ghosts.add(ghost);
             }
         }
-        for(double event:MOTE_EVENTS[stage])if(crossed(previous,current,event))
-            Fx.burst(tipX,tipY,COLORS[stage].getRGB(),stage==5?5:2,stage>=4?36:24,.19,0,1);
+        for(double event:MOTE_EVENTS[stage])if(crossed(previous,current,event)){
+            if(level==EquipmentLoadout.Level.BASIC)Fx.burst(tipX,tipY,color,stage==5?5:2,stage>=4?36:24,.19,0,1);
+            else WeaponEffects.sparks(level,tipX,tipY,stage>=4);
+        }
         if(stage==5){
             if(crossed(previous,current,.16)){
-                ring(x,y,60*GameScale.AGYU,.48);
-                Fx.burst(x,y-10*GameScale.AGYU,0xFFD370,16,86,.34,14,1);
+                ring(x,y,60*GameScale.AGYU,.48,color);
+                Fx.burst(x,y-10*GameScale.AGYU,color,16,86,.34,14,1);
             }
-            if(crossed(previous,current,.23))ring(x,y,43*GameScale.AGYU,.34);
+            if(crossed(previous,current,.23))ring(x,y,43*GameScale.AGYU,.34,color);
         }
     }
     // [BLOCK: FUNCTION] ComboEffects.hit - Handle hit for ComboEffects.
     static void hit(int stage,double x,double y){
         stage(stage);
+        hit(stage,x,y,COLORS[stage].getRGB(),EquipmentLoadout.Level.BASIC);
+    }
+
+    static void hit(int stage,double x,double y,int color,EquipmentLoadout.Level level){
         if(impacts.size()<MAX_IMPACTS){
-            Impact impact=new Impact();impact.x=x;impact.y=y;impact.stage=stage;
-            impact.life=impact.max=stage==5?.24:.16;impacts.add(impact);
+            Impact impact=new Impact();impact.x=x;impact.y=y;impact.stage=stage;impact.color=new Color(color);
+            impact.level=level;
+            impact.life=impact.max=switch(level){
+                case BASIC->stage==5?.24:.16;
+                case RARE->stage>=4?.29:.21;
+                case LEGENDARY->stage>=4?.46:.34;
+            };
+            impacts.add(impact);
         }
-        Fx.burst(x,y,COLORS[stage].getRGB(),stage==5?7:3,stage==5?110:66,.22,0,1);
+        if(level==EquipmentLoadout.Level.BASIC)Fx.burst(x,y,color,stage==5?7:3,stage==5?110:66,.22,0,1);
+        else WeaponEffects.sparks(level,x,y,stage>=4);
     }
     // [BLOCK: FUNCTION] ComboEffects.ring - Handle ring for ComboEffects.
-    private static void ring(double x,double y,double radius,double life){
+    static void ring(double x,double y,double radius,double life,int color){
         if(rings.size()>=MAX_RINGS)return;
-        Ring ring=new Ring();ring.x=x;ring.y=y;ring.radius=radius;ring.life=ring.max=life;rings.add(ring);
+        Ring ring=new Ring();ring.x=x;ring.y=y;ring.radius=radius;ring.life=ring.max=life;ring.color=new Color(color);rings.add(ring);
     }
     // [BLOCK: FUNCTION] ComboEffects.update - Advance update state with elapsed time.
     static void update(double dt){
@@ -130,7 +152,7 @@ final class ComboEffects {
                 Graphics2D body=GameScale.agyuGraphics(g,sx,sy);
                 try{
                     body.drawImage(ghost.image,-ghost.image.getWidth()/2,-ghost.image.getHeight()+1,null);
-                    body.setColor(COLORS[ghost.stage]);body.setStroke(THIN);
+                    body.setColor(ghost.color);body.setStroke(THIN);
                     int streak=3+(int)Math.round((1-fade)*8);
                     body.drawLine(-ghost.dx*4,-17-ghost.dy*4,-ghost.dx*(4+streak),-17-ghost.dy*(4+streak));
                 }finally{body.dispose();}
@@ -149,7 +171,7 @@ final class ComboEffects {
             int start=segment*30+(int)(progress*20);
             g.setStroke(GLOW);g.setColor(RIM);
             g.drawArc(sx-radius,sy-halfHeight,radius*2,halfHeight*2,start,18);
-            g.setStroke(THIN);g.setColor(COLORS[5]);
+            g.setStroke(THIN);g.setColor(ring.color);
             g.drawArc(sx-radius,sy-halfHeight,radius*2,halfHeight*2,start,18);
         }
         g.setColor(WHITE);
@@ -166,14 +188,18 @@ final class ComboEffects {
         double progress=1-impact.life/impact.max;
         double fade=1-progress;
         int sx=(int)Math.round(impact.x)-camX,sy=(int)Math.round(impact.y)-camY;
-        double radius=(impact.stage==5?14:8)*GameScale.AGYU*(.6+.4*progress);
         g.setComposite(AlphaComposite.getInstance(AlphaComposite.SRC_OVER,(float)(global*fade)));
+        if(impact.level!=EquipmentLoadout.Level.BASIC){
+            WeaponEffects.impact(g,impact.level,sx,sy,progress,impact.stage>=4);
+            return;
+        }
+        double radius=(impact.stage==5?14:8)*GameScale.AGYU*(.6+.4*progress);
         g.setStroke(THIN);
         for(int point=0;point<8;point++){
             double angle=point*Math.PI/4+progress*.22;
             double length=(point%2==0?1:.56)*radius;
             int inner=point%2==0?2:1;
-            g.setColor(COLORS[impact.stage]);
+            g.setColor(impact.color);
             g.drawLine(sx+(int)Math.round(Math.cos(angle)*inner),sy+(int)Math.round(Math.sin(angle)*inner),
                     sx+(int)Math.round(Math.cos(angle)*length),sy+(int)Math.round(Math.sin(angle)*length));
         }

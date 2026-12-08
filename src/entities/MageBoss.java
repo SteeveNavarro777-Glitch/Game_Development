@@ -6,11 +6,9 @@ final class MageBoss extends ArenaBoss {
     private enum Attack { VOLLEY, RUNES, SUMMON }
 
     private Attack attack;
-    private SpectralKnight knight;
-    private boolean summonPending;
 
     MageBoss(ForestRegion.Arena arena) {
-        super(arena, BossArt.Sheet.MAGE, "MAGE - DUSKWEAVER", "mage", 48);
+        super(arena, BossArt.Sheet.MAGE, BossIdentity.BAYLAN, 48);
     }
 
     @Override protected double pursueSpeed() { return 45; }
@@ -19,16 +17,11 @@ final class MageBoss extends ArenaBoss {
     @Override protected boolean retreats() { return true; }
     @Override protected int accent() { return 0x7EF2ED; }
     @Override protected int hoverHeight() { return 9 + (int)Math.round(3 * Math.sin(t * 4)); }
-    @Override protected void onDisengage() {
-        knight = null;
-        summonPending = false;
-    }
-
     @Override protected void planAttack(Player player) {
         attack = switch ((attackNumber() - 1) % 4) {
             case 0, 3 -> Attack.VOLLEY;
             case 1 -> Attack.RUNES;
-            default -> knight != null && knight.alive() ? Attack.RUNES : Attack.SUMMON;
+            default -> belowHalf() || hasAlly() ? Attack.RUNES : Attack.SUMMON;
         };
         switch (attack) {
             case VOLLEY -> configure(.86, .58, .86, BossArt.Anim.ATTACK);
@@ -43,14 +36,15 @@ final class MageBoss extends ArenaBoss {
                 case VOLLEY -> volley(5, 135, 0);
                 case RUNES -> {
                     for (int i = -1; i <= 1; i++) {
-                        rune(aimX - aimDy * 66 * i, aimY + aimDx * 66 * i, world);
+                        double rx=aimX-aimDy*66*i,ry=aimY+aimDx*66*i;
+                        if(clearLine(x,y,rx,ry,world))rune(rx,ry,world);
                     }
                 }
                 case SUMMON -> summon(world);
             }
             Fx.burst(x, y - 50, accent(), 12, 55, .35, -10, 1);
         }
-        if (window(2, .42) && health() <= maxHealth() / 2 && attack != Attack.SUMMON) {
+        if (window(2, .42) && belowHalf() && !hasAlly() && attack != Attack.SUMMON) {
             if (attack == Attack.VOLLEY) volley(4, 114, .08);
             else volley(3, 135, 0);
         }
@@ -83,13 +77,6 @@ final class MageBoss extends ArenaBoss {
             sx = x;
             sy = y;
         }
-        knight = new SpectralKnight(this, sx, sy, aimDx);
-        summonPending = true;
-    }
-
-    SpectralKnight takeSummon() {
-        if (!summonPending) return null;
-        summonPending = false;
-        return engaged() ? knight : null;
+        summonAlly(new SpectralKnight(this, sx, sy, aimDx));
     }
 }

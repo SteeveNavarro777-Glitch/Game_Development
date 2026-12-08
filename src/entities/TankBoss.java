@@ -8,10 +8,10 @@ final class TankBoss extends ArenaBoss {
     private Attack attack;
 
     TankBoss(ForestRegion.Arena arena) {
-        super(arena, BossArt.Sheet.TANK, "TANK - ROOTBREAKER", "tank", 72);
+        super(arena, BossArt.Sheet.TANK, BossIdentity.BUGTA, 72);
     }
 
-    @Override protected double pursueSpeed() { return 35; }
+    @Override protected double pursueSpeed() { return belowHalf() ? 42 : 35; }
     @Override protected double attackRange() { return 105; }
     @Override protected int accent() { return 0xF5A34A; }
     @Override protected double knockbackFactor() { return .12; }
@@ -51,6 +51,10 @@ final class TankBoss extends ArenaBoss {
             case QUAKE -> {
                 slamHit(player, world, SLAM_RADIUS, 2);
                 impact(BossArt.QUAKE, x, y, .54);
+                if (belowHalf()) {
+                    groundHazard(x-aimDy*118,y+aimDx*118,.65,31,1,BossArt.SPIKES,false,world);
+                    groundHazard(x+aimDy*118,y-aimDx*118,.86,31,1,BossArt.SPIKES,false,world);
+                }
                 Fx.shake(3, .18);
             }
             case FISSURE -> {

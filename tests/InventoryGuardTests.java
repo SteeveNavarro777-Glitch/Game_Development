@@ -91,12 +91,17 @@ public final class InventoryGuardTests {
             if(npc.role()==Npc.Role.SMITH)smith=npc;
         }
         check(smith!=null,"Village smith is missing");
+        int startingCoins=player.coins();
         player.x=smith.x();player.y=smith.y()+8;player.savePrev();player.addCoins(105);
         tap(panel,KeyEvent.VK_E);
+        VillageDialogue dialogue=(VillageDialogue)get(panel,"dialogue");
+        check(dialogue.open()&&dialogue.speaker()==smith,"The smith did not open a conversation");
+        Rectangle trade=DialogueScreen.choiceBounds(dialogue.choices().indexOf(VillageDialogue.Choice.TRADE),dialogue.choices().size());
+        click(panel,(int)trade.getCenterX(),(int)trade.getCenterY());
         SmithShop shop=(SmithShop)get(panel,"smithShop");
-        check(shop.isOpen(),"Talking to the smith did not open the shop");
+        check(shop.isOpen()&&!dialogue.open(),"Trade did not open the shop");
         click(panel,110,120);click(panel,300,120);click(panel,110,200);click(panel,300,200);
-        check(player.coins()==0&&shop.message().contains("INVENTORY"),"Shop clicks did not buy gear with equip guidance");
+        check(player.coins()==startingCoins&&shop.message().contains("INVENTORY"),"Shop clicks did not buy gear with equip guidance");
         tap(panel,KeyEvent.VK_ESCAPE);tap(panel,KeyEvent.VK_I);
         int spear=InventoryScreen.entryIndex(EquipmentLoadout.Gear.SPEAR,EquipmentLoadout.Level.LEGENDARY);
         Rectangle card=InventoryScreen.cardBounds(spear);

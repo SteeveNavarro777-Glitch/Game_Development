@@ -300,9 +300,10 @@ public final class EnergyDashTests {
             draw.setAccessible(true); draw.invoke(panel, g);
         } finally { g.dispose(); }
         check(hud.getRGB(70, 16) == new Color(0x69C833).getRGB(), "Health bar has no green potion fill");
-        check(hud.getRGB(210, 16) == new Color(0x35444C).getRGB(), "Health bar ignored damage");
+        int barEnd=GamePanel.HUD_VITAL_X+GamePanel.HUD_VITAL_WIDTH-2;
+        check(hud.getRGB(barEnd, 16) == new Color(0x35444C).getRGB(), "Health bar ignored damage");
         check(hud.getRGB(70, 32) == new Color(0xED9C23).getRGB(), "Energy bar has no orange potion fill");
-        check(hud.getRGB(230, 32) == new Color(0x35444C).getRGB(), "Energy bar ignored spending");
+        check(hud.getRGB(barEnd, 32) == new Color(0x35444C).getRGB(), "Energy bar ignored spending");
         BufferedImage image = new BufferedImage(GamePanel.W, GamePanel.H, BufferedImage.TYPE_INT_RGB);
         g = image.createGraphics();
         try { panel.paint(g); } finally { g.dispose(); }

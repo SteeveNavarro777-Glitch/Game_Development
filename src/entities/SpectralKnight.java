@@ -5,6 +5,7 @@ import java.awt.geom.Rectangle2D;
 /** One temporary, targetable summon shares its Mage's arena and never grants a kill reward. */
 final class SpectralKnight extends Enemy {
     private enum Phase { ARRIVE, PURSUE, WINDUP, SWING, RECOVER }
+    private static final double LIFETIME = 13;
 
     private final MageBoss owner;
     private Phase phase = Phase.ARRIVE;
@@ -20,12 +21,12 @@ final class SpectralKnight extends Enemy {
     @Override protected double speed() { return 73; }
     @Override protected int contactDamage() { return 0; }
     @Override boolean claimDefeat() { return false; }
-    @Override boolean removable() { return !owner.engaged() || !alive() && deathTime >= .72; }
+    @Override boolean removable() { return !owner.engaged() || t >= LIFETIME || !alive() && deathTime >= .72; }
     @Override protected boolean positionAllowed(World world) { return owner.inside(x, y, .96); }
     @Override Rectangle2D.Double hurtBox() { return new Rectangle2D.Double(x - 16, y - 55, 32, 55); }
 
     @Override void update(double dt, Player player, World world, int[][] flow) {
-        if (!owner.engaged() || !player.alive() || dt <= 0 || !Double.isFinite(dt)) return;
+        if (removable() || !player.alive() || dt <= 0 || !Double.isFinite(dt)) return;
         refreshNightPower(world);
         if (!alive()) {
             deathTime += dt;
@@ -34,8 +35,8 @@ final class SpectralKnight extends Enemy {
         t += dt;
         clock += dt;
         flash = Math.max(0, flash - dt);
-        if (t >= 13) {
-            damage(health(), x, y);
+        if (t >= LIFETIME) {
+            Fx.poof(x,y-6);
             return;
         }
         switch (phase) {

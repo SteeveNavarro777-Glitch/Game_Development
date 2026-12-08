@@ -99,7 +99,8 @@ public final class EquipmentTests {
         panel.update(2);check(actor.drinking()&&actor.drinkProgress()==frozen,"Focus loss advances or cancels a frozen sip");tap(panel,KeyEvent.VK_ENTER);
         for(int i=0;i<55;i++)panel.update(DT);check(actor.health()==5,"Focus resume loses the healing sip");
         TankBoss boss=(TankBoss)((List<Enemy>)get(panel,"enemies")).stream().filter(e->e instanceof TankBoss).findFirst().orElseThrow();
-        actor.x=actor.px=boss.x+60;actor.y=actor.py=boss.y+40;panel.update(DT);check(boss.engaged(),"Boss HUD fixture did not engage");
+        actor.x=actor.px=boss.x+60;actor.y=actor.py=boss.y+40;panel.update(DT);
+        ArenaBossTests.dismissDialogue(panel);panel.update(DT);check(boss.engaged(),"Boss HUD fixture did not engage");
         BufferedImage hud=new BufferedImage(480,360,BufferedImage.TYPE_INT_RGB);g=hud.createGraphics();
         try{java.lang.reflect.Method draw=GamePanel.class.getDeclaredMethod("drawHud",Graphics2D.class);draw.setAccessible(true);draw.invoke(panel,g);}finally{g.dispose();}
         for(int x=140;x<340;x++)check((hud.getRGB(x,280)&0xFFFFFF)==boss.accent(),"Selected-item label overlaps boss health bar");

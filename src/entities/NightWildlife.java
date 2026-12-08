@@ -40,7 +40,7 @@ final class NightWildlife {
         if(Double.isFinite(lastX))travel+=Math.min(12,Math.hypot(player.x-lastX,player.y-lastY));lastX=player.x;lastY=player.y;
         if(!deepForest(world,player.x,player.y)){travel=0;return;}
         scareDelay=Math.max(0,scareDelay-dt);
-        if(scareDelay>0||travel<120||sigbin!=null&&!sigbin.removable()||nearArena(player.x,player.y))return;
+        if(scareDelay>0||travel<120||sigbin!=null&&!sigbin.removable()||world.forest.nearEncounter(player.x,player.y))return;
         if(!dense(player.x,player.y)){scareDelay=2;return;}
         Point point=ambushPosition(player,enemies);
         if(point==null){scareDelay=3;return;}
@@ -53,20 +53,12 @@ final class NightWildlife {
         double left=(World.VILLAGE_MIN+1)*World.T,top=left,right=(World.VILLAGE_MIN+World.VILLAGE_COLS-1)*World.T,bottom=(World.VILLAGE_MIN+World.VILLAGE_ROWS-1)*World.T;
         double dx=Math.max(left-x,Math.max(0,x-right)),dy=Math.max(top-y,Math.max(0,y-bottom));return Math.hypot(dx,dy)>=World.T*5;
     }
-    // [BLOCK: BOSS ENCOUNTER EXCLUSION] NightWildlife.nearArena - Avoid adding an ambush to an authored villain encounter.
-    private boolean nearArena(double x,double y){
-        for(ForestRegion.Arena arena:world.forest.arenas()){
-            double dx=(x/World.T-arena.c()-.5)/(arena.rx()+3),dy=(y/World.T-arena.r()-.5)/(arena.ry()+3);
-            if(dx*dx+dy*dy<1)return true;
-        }
-        return false;
-    }
     // [BLOCK: DENSE WOODLAND QUERY] NightWildlife.dense - Require multiple nearby tree crowns before a Sigbin encounter.
     private boolean dense(double x,double y){int count=0;for(World.Tree tree:world.trees)if(Math.abs(tree.x-x)<180&&Math.abs(tree.y-y)<180&&++count>=3)return true;return false;}
     // [BLOCK: COLLISION-SAFE SPAWN] NightWildlife.free - Validate the shared navigation node, actual feet, habitat and separation from existing enemies.
     private boolean free(int c,int r,List<Enemy> enemies){
         double x=(c+.5)*World.T,y=(r+.5)*World.T;
-        if(!world.walkable(c,r)||!deepForest(world,x,y)||nearArena(x,y)||world.blocked(new Rectangle2D.Double(x-10,y-10,20,10)))return false;
+        if(!world.walkable(c,r)||!deepForest(world,x,y)||world.forest.nearEncounter(x,y)||world.blocked(new Rectangle2D.Double(x-10,y-10,20,10)))return false;
         for(Enemy enemy:enemies)if(enemy.alive()&&Math.hypot(enemy.x-x,enemy.y-y)<64)return false;return true;
     }
     // [BLOCK: BOUNDED SPAWN SEARCH] NightWildlife.wolfPosition - Find an offscreen forest location near exploration, with existing camp clearings as a fallback.

@@ -163,8 +163,9 @@ public final class PotionHotbarTests {
         Method draw=GamePanel.class.getDeclaredMethod("drawHud",Graphics2D.class);draw.setAccessible(true);
         try{draw.invoke(panel,g);}finally{g.dispose();}
         int[] colors={0x69C833,0xED9C23,0x22A9EB},shine={0xC3F578,0xFFE07B,0x8CEDFF};
-        for(int row=0;row<3;row++)for(int y=0;y<10;y++)for(int x=66;x<236;x++)
+        for(int row=0;row<3;row++)for(int y=0;y<10;y++)for(int x=GamePanel.HUD_VITAL_X;x<GamePanel.HUD_VITAL_X+GamePanel.HUD_VITAL_WIDTH;x++)
             check((hud.getRGB(x,13+row*16+y)&0xFFFFFF)==(y<2?shine[row]:colors[row]),"Resource bar keeps numbers or wrong potion colors");
+        check(hud.getRGB(220,48)==0xFF000000,"Shield bar still takes up its original width");
         PotionEffects effects=(PotionEffects)get(actor,"potionEffects");double before=effects.remaining(Inventory.Item.SHIELD_POTION);
         BufferedImage image=new BufferedImage(GamePanel.W,GamePanel.H,BufferedImage.TYPE_INT_RGB);g=image.createGraphics();
         try{panel.paint(g);panel.paint(g);}finally{g.dispose();}

@@ -13,13 +13,20 @@ import java.util.List;
 
 /** Bosses share safe lifecycle and collision, while concrete subclasses choose their attacks. */
 abstract class ArenaBoss extends Enemy {
-    enum State { DORMANT, CHASE, WINDUP, STRIKE, RECOVER, RETURN, DEAD }
+    enum State { DORMANT, CHASE, WINDUP, STRIKE, SUMMON, RECOVER, RETURN, DEAD }
     private enum HazardType { BOLT, GROUND, VISUAL }
     private static final int MAX_HAZARDS=18;
+    private static final double SUMMON_WINDUP=.9;
+    private static final int[][] SUMMON_OFFSETS={{0,-96},{96,0},{0,96},{-96,0},
+            {-116,-82},{116,-82},{116,82},{-116,82}};
     protected final ForestRegion.Arena arena;
     protected final double homeX,homeY;
     private final BossArt.Sheet sheet;
-    private final String title,quest;
+    final BossIdentity identity;
+    private Enemy ally,pendingAlly;
+    private int minionVariant;
+    private boolean calledMinion;
+    private double summonX,summonY;
     private State phase=State.DORMANT;
     private Player.Dir direction=Player.Dir.DOWN;
     private boolean mirrored;
@@ -38,20 +45,36 @@ abstract class ArenaBoss extends Enemy {
         BossArt.Sequence art;
     }
     // [BLOCK: BOSS COMPOSITION] ArenaBoss.ArenaBoss - Bind one immutable clearing, authored art kind and quest identity.
-    protected ArenaBoss(ForestRegion.Arena arena,BossArt.Sheet sheet,String title,String quest,int health){
+    protected ArenaBoss(ForestRegion.Arena arena,BossArt.Sheet sheet,BossIdentity identity,int health){
         super((arena.c()+.5)*World.T,(arena.r()+.5)*World.T,health,-2);
-        this.arena=arena;this.sheet=sheet;this.title=title;this.quest=quest;homeX=x;homeY=y;
+        this.arena=arena;this.sheet=sheet;this.identity=identity;homeX=x;homeY=y;
     }
     // [BLOCK: ENCAPSULATION] ArenaBoss.arenaId - Read the assigned clearing number.
     final int arenaId(){return arena.id();}
     // [BLOCK: ENCAPSULATION] ArenaBoss.questId - Read the one-time defeat quest key.
-    final String questId(){return quest;}
+    final String questId(){return identity.questId;}
     // [BLOCK: ENCAPSULATION] ArenaBoss.bossName - Read the display name used by the boss HUD.
-    final String bossName(){return title;}
+    final String bossName(){return identity.name();}
     // [BLOCK: OOP OVERRIDING] ArenaBoss.coinReward - Give each authored villain a deterministic premium reward.
     @Override final int coinReward(){return 20+arena.id()*5;}
     // [BLOCK: ENCAPSULATION] ArenaBoss.engaged - Report a living encounter with Agyu inside its arena.
     final boolean engaged(){return active&&alive();}
+    final boolean playerInRange(Player player){return player.alive()&&inside(player.x,player.y,1.24);}
+    final void selectMinion(int variant){minionVariant=variant;}
+    final boolean belowHalf(){return health()<=maxHealth()/2;}
+    final boolean hasAlly(){return ally!=null&&ally.alive()&&!ally.removable();}
+    final String allyName(){
+        if(!hasAlly())return null;
+        return ally instanceof BossMinion minion?minion.kind.title:"Spectral Knight";
+    }
+    final boolean summonAlly(Enemy minion){
+        if(!engaged()||hasAlly())return false;
+        ally=pendingAlly=minion;return true;
+    }
+    final Enemy takeSummon(){
+        Enemy summon=pendingAlly;pendingAlly=null;
+        return engaged()?summon:null;
+    }
     // [BLOCK: ENCAPSULATION] ArenaBoss.state - Expose the current attack phase without allowing mutation.
     final State state(){return phase;}
     // [BLOCK: ENCAPSULATION] ArenaBoss.phaseTime - Read elapsed simulation time in the current phase.
@@ -65,7 +88,6 @@ abstract class ArenaBoss extends Enemy {
     protected BossArt.Sheet spriteSheet(){return sheet;}
     protected int hoverHeight(){return 0;}
     protected int damageTaken(int amount,double fromX,double fromY){return amount;}
-    protected void onDisengage(){}
     protected int strikeFrame(int length){
         return Math.min(length-1,1+(int)(clock/strikeDuration*(length-1)));
     }
@@ -108,14 +130,19 @@ abstract class ArenaBoss extends Enemy {
         refreshNightPower(world);
         if(dt<=0||!Double.isFinite(dt))return;
         if(!alive()){t+=dt;deathTime+=dt;clock+=dt;return;}
-        int ticks=Math.max(1,(int)Math.ceil(Math.min(dt,2)/(.016666666666666666)));double step=Math.min(dt,2)/ticks;
-        for(int i=0;i<ticks&&alive();i++)tick(step,player,world);
+        double elapsed=Math.min(dt,2);
+        boolean present=playerInRange(player);
+        if(!present&&phase==State.DORMANT){
+            t+=elapsed;flash=Math.max(0,flash-elapsed);kbx=kby=0;return;
+        }
+        int ticks=Math.max(1,(int)Math.ceil(elapsed*60));
+        double step=elapsed/ticks;
+        for(int i=0;i<ticks&&alive();i++)tick(step,present,player,world);
     }
     // [BLOCK: ENCOUNTER SIMULATION] ArenaBoss.tick - Advance one bounded gameplay slice and resolve attack windows exactly once.
-    private void tick(double dt,Player player,World world){
+    private void tick(double dt,boolean present,Player player,World world){
         t+=dt;flash=Math.max(0,flash-dt);
-        boolean present=player.alive()&&inside(player.x,player.y,1.24);
-        if(!present){
+        if(!present||!player.alive()){
             if(active){disengage();phase=State.RETURN;clock=0;hitMask=0;cooldown=.8;}
             kbx=kby=0;
             if(Math.hypot(homeX-x,homeY-y)>1){phase=State.RETURN;face(homeX-x,homeY-y);moveToward(homeX,homeY,95*dt,world);}
@@ -123,19 +150,33 @@ abstract class ArenaBoss extends Enemy {
             return;
         }
         if(!active){active=true;phase=State.CHASE;clock=0;cooldown=.8;}
-        double knockX=kbx*dt,knockY=kby*dt;kbx*=Math.exp(-10*dt);kby*=Math.exp(-10*dt);move(knockX,knockY,world);
+        if(kbx!=0||kby!=0){
+            double knockX=kbx*dt,knockY=kby*dt,decay=Math.exp(-10*dt);
+            kbx*=decay;kby*=decay;move(knockX,knockY,world);
+            if(Math.abs(kbx)+Math.abs(kby)<.05)kbx=kby=0;
+        }
         updateHazards(dt,player,world);clock+=dt;cooldown=Math.max(0,cooldown-dt);
         if(phase==State.CHASE){
-            face(player.x-x,player.y-y);double distance=Math.hypot(player.x-x,player.y-y);
+            double dx=player.x-x,dy=player.y-y,distance=Math.hypot(dx,dy);
+            face(dx,dy);
+            if(cooldown<=0&&belowHalf()&&!calledMinion&&!hasAlly()&&prepareSummon(player,world)){
+                phase=State.SUMMON;clock=0;return;
+            }
             if(cooldown<=0&&distance<=attackRange()){
                 attacks++;hitMask=0;aimX=player.x;aimY=player.y;
-                double length=Math.max(1,Math.hypot(aimX-x,aimY-y));aimDx=(aimX-x)/length;aimDy=(aimY-y)/length;
-                if(length<=1){aimDx=0;aimDy=1;}
+                aimDx=distance>1?dx/distance:0;aimDy=distance>1?dy/distance:1;
                 planAttack(player);phase=State.WINDUP;clock=0;
             }else{
-                if(distance>preferredDistance())moveToward(player.x,player.y,pursueSpeed()*pursuitMultiplier()*dt,world);
-                else if(retreats()&&distance<95)move(-aimAwayX(player)*pursueSpeed()*pursuitMultiplier()*dt,-aimAwayY(player)*pursueSpeed()*pursuitMultiplier()*dt,world);
+                double travel=pursueSpeed()*pursuitMultiplier()*dt;
+                if(distance>preferredDistance()){
+                    double scale=Math.min(distance,travel)/distance;
+                    move(dx*scale,dy*scale,world);
+                }else if(retreats()&&distance>1&&distance<95){
+                    move(-dx*travel/distance,-dy*travel/distance,world);
+                }
             }
+        }else if(phase==State.SUMMON){
+            if(clock>=SUMMON_WINDUP)finishSummon(world);
         }else if(phase==State.WINDUP){
             if(clock>=warnDuration){clock-=warnDuration;phase=State.STRIKE;}
         }else if(phase==State.STRIKE){
@@ -144,12 +185,30 @@ abstract class ArenaBoss extends Enemy {
         }else if(phase==State.RECOVER&&clock>=recoveryDuration){phase=State.CHASE;clock=0;cooldown=.18;}
     }
     private void disengage(){
-        active=false;hazards.clear();onDisengage();
+        active=false;hazards.clear();ally=pendingAlly=null;
     }
-    // [BLOCK: PURSUIT VECTOR] ArenaBoss.aimAwayX - Normalize the current player-to-boss spacing vector on X.
-    private double aimAwayX(Player player){return (player.x-x)/Math.max(1,Math.hypot(player.x-x,player.y-y));}
-    // [BLOCK: PURSUIT VECTOR] ArenaBoss.aimAwayY - Normalize the current player-to-boss spacing vector on Y.
-    private double aimAwayY(Player player){return (player.y-y)/Math.max(1,Math.hypot(player.x-x,player.y-y));}
+    private boolean prepareSummon(Player player,World world){
+        double best=Double.POSITIVE_INFINITY;
+        for(int[] offset:SUMMON_OFFSETS){
+            double sx=homeX+offset[0],sy=homeY+offset[1];
+            double distance=Math.hypot(sx-player.x,sy-player.y),score=Math.abs(distance-114);
+            if(score>=best||distance<66||Math.hypot(sx-x,sy-y)<54
+                    ||world.blocked(new Rectangle2D.Double(sx-9,sy-8,18,8)))continue;
+            best=score;summonX=sx;summonY=sy;
+        }
+        return Double.isFinite(best);
+    }
+    private void finishSummon(World world){
+        if(!world.blocked(new Rectangle2D.Double(summonX-9,summonY-8,18,8))){
+            BossMinion minion=new BossMinion(this,BossMinion.forBoss(identity,minionVariant),summonX,summonY);
+            if(summonAlly(minion)){
+                calledMinion=true;
+                Fx.burst(summonX,summonY,accent(),16,64,.5,-18,2);
+            }
+        }
+        attackAnimation=BossArt.Anim.POWER;
+        phase=State.RECOVER;clock=0;recoveryDuration=.86;
+    }
     // [BLOCK: LOCKED ATTACK PLAN] ArenaBoss.configure - Store attack durations and the authored body animation before warning begins.
     protected final void configure(double warning,double active,double recovery,BossArt.Anim animation){
         warnDuration=warning;strikeDuration=active;recoveryDuration=recovery;attackAnimation=animation;
@@ -180,6 +239,17 @@ abstract class ArenaBoss extends Enemy {
             if(dy!=0){double old=y;y+=dy;if(!inside(x,y,.96)||world.blocked(feetBox())){y=old;dy=0;}}
             if(dx==0&&dy==0)break;
         }
+    }
+    protected final boolean chargeStraight(double travel,World world){
+        int steps=Math.max(1,(int)Math.ceil(travel/3));
+        double dx=aimDx*travel/steps,dy=aimDy*travel/steps;
+        for(int i=0;i<steps;i++){
+            double previousX=x,previousY=y;x+=dx;y+=dy;
+            if(!inside(x,y,.96)||world.blocked(feetBox())){
+                x=previousX;y=previousY;return false;
+            }
+        }
+        return true;
     }
     // [BLOCK: SOLID-TERRAIN OCCLUSION] ArenaBoss.clearLine - Refuse attacks that would cross a root, river, cliff or wall.
     static boolean clearLine(double ax,double ay,double bx,double by,World world){
@@ -256,6 +326,7 @@ abstract class ArenaBoss extends Enemy {
         BossArt.Anim animation=switch(phase){
             case DEAD -> BossArt.Anim.DEATH;
             case WINDUP,STRIKE,RECOVER -> attackAnimation;
+            case SUMMON -> BossArt.Anim.POWER;
             case CHASE,RETURN -> Math.hypot(x-px,y-py)>.03?BossArt.Anim.WALK:BossArt.Anim.IDLE;
             default -> BossArt.Anim.IDLE;
         };
@@ -269,6 +340,7 @@ abstract class ArenaBoss extends Enemy {
             case IDLE -> (int)(t*6);
             default -> switch(phase){
                 case WINDUP -> Math.min(last,(int)(2*clock/warnDuration));
+                case SUMMON -> Math.min(last,(int)(pose.length()*clock/SUMMON_WINDUP));
                 case STRIKE -> strikeFrame(pose.length());
                 default -> last;
             };
@@ -278,7 +350,14 @@ abstract class ArenaBoss extends Enemy {
     // [BLOCK: GROUND LAYER] ArenaBoss.drawGround - Render telegraphs and delayed rune areas before the depth-sorted actors.
     final void drawGround(Graphics2D target,int cx,int cy,double alpha){
         Graphics2D g=(Graphics2D)target.create();
-        try{g.setStroke(new BasicStroke(2));if(alive()&&active&&phase==State.WINDUP)warning(g,cx,cy);drawHazards(g,cx,cy,true);}
+        try{
+            g.setStroke(new BasicStroke(2));
+            if(alive()&&active){
+                if(phase==State.WINDUP)warning(g,cx,cy);
+                if(phase==State.SUMMON)targetWarning(g,cx,cy,summonX,summonY,30,clock/SUMMON_WINDUP);
+            }
+            drawHazards(g,cx,cy,true);
+        }
         finally{g.dispose();}
     }
     // [BLOCK: POLYMORPHIC RENDER] ArenaBoss.draw - Render world telegraphs, bounded hazards and the supplied sprite while restoring parent graphics state.

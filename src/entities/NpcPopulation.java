@@ -4,6 +4,7 @@
 import java.awt.Point;
 import java.awt.geom.Rectangle2D;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 
 /** Authored village occupations and small connected patrols, rebuilt for each journey. */
@@ -15,10 +16,10 @@ final class NpcPopulation {
         List<Npc> result=new ArrayList<>();int[][] distance=Pathfinder.distances(world,World.col(World.SPAWN_X),World.row(World.SPAWN_Y));
         add(result,world,distance,"elder","Village Elder",Npc.Role.ELDER,5,World.villageCell(30),World.villageCell(22),List.of(),
                 "Welcome, Agyu. Our homes and gardens shelter a community that cares for the grove.",
-                "Tank, Mage and Fighter threaten the forest. Their clearings are marked on your map.");
+                "Bugta, Baylan and Bagani threaten the forest. Their clearings are marked on your map.");
         add(result,world,distance,"smith","Village Smith",Npc.Role.SMITH,2,World.villageCell(24),World.villageCell(22),List.of(),
-                "A steady grip beats a hurried swing. Tap your attack to link each spear movement.",
-                "Keep your shield facing danger. A dash can carry you out of a villain's warning.");
+                "Welcome to the forge, Agyu. I've got spear and shield upgrades if you've saved some coins.",
+                "A steady grip beats a hurried swing. Tap your attack to link each spear movement.");
         add(result,world,distance,"weaver","Village Weaver",Npc.Role.WEAVER,1,World.villageCell(35),World.villageCell(22),List.of(),
                 "I am weaving cloth for the market. These colors are part of our village's everyday life.",
                 "Look closely at each strand. Patience makes a strong weave, just as practice makes a strong fighter.");
@@ -32,7 +33,7 @@ final class NpcPopulation {
         add(result,world,distance,"farmer","Garden Tender",Npc.Role.FARMER,0,World.villageCell(6),World.villageCell(11),List.of(),
                 "Our garden grows food for the village. Please leave room for the seedlings.");
         walker(result,world,distance,"neighbor-west","Village Neighbor",0,new Point(World.villageCell(14),World.villageCell(16)),new Point(World.villageCell(14),World.villageCell(19)),
-                "The paths link our homes, gardens and river crossings.");
+                "This path joins the gardens with the river. I take it when I bring food to my neighbors.");
         walker(result,world,distance,"neighbor-east","Village Neighbor",4,new Point(World.villageCell(52),World.villageCell(14)),new Point(World.villageCell(52),World.villageCell(17)),
                 "Welcome! The market lies near the river. You can see every crossing on your map.");
         walker(result,world,distance,"field-worker","Field Worker",0,new Point(World.villageCell(6),World.villageCell(11)),new Point(World.villageCell(6),World.villageCell(13)),
@@ -43,6 +44,15 @@ final class NpcPopulation {
                 "The gathering house is just along this lane.");
         walker(result,world,distance,"south-neighbor","Village Neighbor",4,new Point(World.villageCell(43),World.villageCell(44)),new Point(World.villageCell(48),World.villageCell(44)),
                 "The bridges lead back to the main square.");
+        List<World.Building> homes=new ArrayList<>();
+        for(World.Building house:world.buildings)
+            if(VillageRoute.access(world,house.doorX(),house.y+8,8,5,distance)!=null)homes.add(house);
+        for(Npc npc:result){
+            World.Building home=homes.stream().min(Comparator.comparingDouble(
+                    house->Math.hypot(house.doorX()-npc.x(),house.y-npc.y()))).orElseThrow();
+            homes.remove(home);
+            npc.assignHome(home);
+        }
         return result;
     }
     // [BLOCK: FUNCTION] NpcPopulation.findFishingBank - Handle find fishing bank for NpcPopulation.

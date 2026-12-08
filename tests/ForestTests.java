@@ -73,7 +73,7 @@ public final class ForestTests {
     // [BLOCK: SPAWN LIFECYCLE] ForestTests.encounters - Exercise outdoor-only placement, delayed offscreen replenishment and bounded mission-safe slots.
     private static void encounters(){
         World world=new World(7);ForestEncounters population=new ForestEncounters(world,7);List<Enemy> enemies=new ArrayList<>();population.populate(enemies);int capacity=population.capacity();
-        check(enemies.size()==capacity+3,"Random boars and villains have inconsistent capacity");
+        check(enemies.size()==population.initialPopulation(),"Random boars and territories have inconsistent capacity");
         for(Enemy enemy:enemies)check(world.forest.contains(enemy.x,enemy.y)&&!world.inVillage(enemy.x,enemy.y)&&!world.blocked(enemy.feetBox())&&world.walkable(World.col(enemy.x),World.row(enemy.y)),"Enemy spawned indoors or inside scenery");
         check(boars(enemies)==capacity,"Random herd membership is incorrect");
         Enemy killed=enemies.stream().filter(e->e instanceof WildBoar).findFirst().orElseThrow();double x=killed.x,y=killed.y;
@@ -103,7 +103,7 @@ public final class ForestTests {
         boolean emptyAttackArea=true;for(int y=112;y<160;y++)for(int x=294;x<470;x++)if((hud.getRGB(x,y)>>>24)!=0)emptyAttackArea=false;
         check(emptyAttackArea,"Removed combo card still covers the attacking scene");
         actor.damage(100,0,0);Fx.clear();panel.update(.1);tap(panel,KeyEvent.VK_R);
-        enemies=(List<Enemy>)get(panel,"enemies");check(enemies.size()==((ForestEncounters)get(panel,"forestEncounters")).capacity()+3&&enemies.stream().allMatch(Enemy::alive),"Restart retained old encounter slots");
+        enemies=(List<Enemy>)get(panel,"enemies");check(enemies.size()==((ForestEncounters)get(panel,"forestEncounters")).initialPopulation()&&enemies.stream().allMatch(Enemy::alive),"Restart retained old encounter slots");
         population=(ForestEncounters)get(panel,"forestEncounters");for(double timer:(double[])get(population,"cooldowns"))check(timer==0,"Restart retained a forest respawn cooldown");
         tap(panel,KeyEvent.VK_N);check(!((List<?>)get(panel,"path")).isEmpty(),"Closed gates hide the outbound objective trail");
         actor=(Player)get(panel,"player");int[] guardian=World.TRAIL_SITES[4];

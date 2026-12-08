@@ -27,7 +27,7 @@ public final class ForestRevisionTests {
         String previous="";Set<String> layouts=new HashSet<>();
         for(int seed=0;seed<12;seed++){
             ForestEncounters population=new ForestEncounters(world,seed);List<Enemy> enemies=new ArrayList<>();population.populate(enemies);
-            check(population.herds().size()==12&&enemies.size()==population.capacity()+3,"Herd population is inconsistent");
+            check(population.herds().size()==12&&enemies.size()==population.initialPopulation(),"Herd population is inconsistent");
             Set<Integer> sizes=new HashSet<>();int minC=world.cols,maxC=0,minR=world.rows,maxR=0,sum=0;StringBuilder signature=new StringBuilder();
             for(ForestEncounters.Herd herd:population.herds()){
                 check(herd.count()>=1&&herd.count()<=4,"Boar group exceeds the requested size");sizes.add(herd.count());sum+=herd.count();

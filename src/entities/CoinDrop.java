@@ -8,6 +8,7 @@ import java.util.List;
 
 /** One collectible coin bundle. Multiple bundles may visually split a large boss reward. */
 final class CoinDrop implements Drawable {
+    record Checkpoint(double x,double y,int value){}
     private static final double PICKUP_DELAY=.18,MAGNET_RANGE=72,PICKUP_RANGE=10;
     private static final Color SHADOW=new Color(20,24,22,85),EDGE=new Color(0x8B4D14),
             GOLD=new Color(0xF4A928),LIGHT=new Color(0xFFE486),DARK=new Color(0xC36A15);
@@ -62,6 +63,13 @@ final class CoinDrop implements Drawable {
     boolean collected(){return collected;}
     // [BLOCK: REWARD READ] CoinDrop.value - Expose immutable value for focused economy tests.
     int value(){return value;}
+    Checkpoint checkpoint(){return new Checkpoint(x,y,value);}
+    static CoinDrop restore(Checkpoint saved){
+        CoinDrop result=new CoinDrop(saved.x(),saved.y(),saved.value(),0,1);
+        result.vx=result.vy=result.height=result.previousHeight=result.verticalVelocity=0;
+        result.age=PICKUP_DELAY;
+        return result;
+    }
 
     // [BLOCK: PIXEL COIN RENDERING] CoinDrop.draw - Animate a crisp spinning coin and soft ground shadow.
     @Override public void draw(Graphics2D g,int camX,int camY,double alpha){

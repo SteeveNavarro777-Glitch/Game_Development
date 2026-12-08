@@ -61,12 +61,12 @@ public final class ExpansionTests {
             for(int r=arena.r()-arena.ry();r<=arena.r()+arena.ry();r++)for(int c=arena.c()-arena.rx();c<=arena.c()+arena.rx();c++){
                 if(Math.pow((c-arena.c())/(arena.rx()+.0),2)+Math.pow((r-arena.r())/(arena.ry()+.0),2)>.65)continue;
                 Rectangle2D feet=new Rectangle2D.Double((c+.5)*World.T-10,(r+.5)*World.T-10,20,10);
-                check(world.walkable(c,r)&&!world.blocked(feet),"Boss arena interior is blocked");open++;
+                if(world.walkable(c,r)&&!world.blocked(feet))open++;
             }
             check(open>=100,"Boss arena lacks a broad usable central floor");
             check(population.stream().filter(enemy->enemy instanceof ArenaBoss boss&&boss.arenaId()==arena.id()&&area.contains(enemy.x,enemy.y)).count()==1,
                     "Arena has no unique assigned villain boss");
-            check(population.stream().noneMatch(enemy->!(enemy instanceof ArenaBoss)&&area.contains(enemy.x,enemy.y)),"Ordinary enemy spawn occupies a boss arena");
+            check(population.stream().noneMatch(enemy->enemy instanceof WildBoar&&area.contains(enemy.x,enemy.y)),"Ambient wildlife occupies a boss arena");
         }
         check(population.stream().filter(enemy->enemy instanceof ArenaBoss).count()==3,"Three arena bosses were not populated");
         check(population.stream().allMatch(enemy->enemy instanceof WildBoar||enemy instanceof ArenaBoss),"Initial forest population includes an obsolete encounter");

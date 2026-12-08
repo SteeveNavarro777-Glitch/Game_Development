@@ -1,6 +1,7 @@
 /* FILE PURPOSE: ANIMATION ARRAYS | Cached body poses indexed by direction, stage and phase.
  * Code labels and course examples: docs/CODE_GUIDE.md.
  */
+import java.awt.Graphics2D;
 import java.awt.image.BufferedImage;
 import java.io.BufferedReader;
 import java.io.IOException;
@@ -16,7 +17,15 @@ import javax.imageio.ImageIO;
 /** Whole-body combat poses and their authored spear-grip anchors, cached at startup. */
 final class CombatBody {
     static final int PHASES=4;
-    record Frame(BufferedImage image,int handX,int handY){}
+    record Frame(BufferedImage image,int handX,int handY){
+        // [BLOCK: FIST OCCLUSION] Restore the authored grip in front of a forward-facing shaft.
+        void drawGrip(Graphics2D g,int x,int y){
+            int left=Math.max(0,32+handX-3),top=Math.max(0,63+handY-3);
+            int right=Math.min(image.getWidth(),32+handX+4);
+            int bottom=Math.min(image.getHeight(),63+handY+4);
+            g.drawImage(image,x+left,y+top,x+right,y+bottom,left,top,right,bottom,null);
+        }
+    }
     private static Frame[][][] frames;
     // [BLOCK: FUNCTION] CombatBody.CombatBody - Prevent instances of this static helper class.
     private CombatBody(){}

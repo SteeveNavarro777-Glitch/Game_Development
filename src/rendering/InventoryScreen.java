@@ -169,7 +169,17 @@ final class InventoryScreen {
             boolean has=owned(player,entry),gear=entry.equipment();
             g.setFont(TEXT);g.setColor(has?tint(entry):RIM);g.drawString(entry.name+(equipped(player,entry)?"  [EQUIPPED]":""),160,229);
             g.setFont(TINY);g.setColor(DIM);
-            String info=switch(entry.item){case SPEAR->"Equip this model to replace Agyu's carried spear.";case SHIELD->"Equip this model to replace Agyu's carried shield.";
+            String info=switch(entry.item){
+                case SPEAR->switch(entry.level){
+                    case BASIC->"Six moves with a spin and a Sunbreaker finish.";
+                    case RARE->"Lightning thrusts and a Storm Spiral finish.";
+                    case LEGENDARY->"Flaming cuts and a Solar Break finish.";
+                };
+                case SHIELD->switch(entry.level){
+                    case BASIC->"Hold RMB to block. Tap F twice to chain bashes.";
+                    case RARE->"Lightning block [RMB] and bash combo [F].";
+                    case LEGENDARY->"Fire block [RMB] and bash combo [F].";
+                };
                 case HEALTH_POTION->"Drink to restore two health points.";case ENERGY_POTION->"Drink to restore sprint and dash energy.";case SHIELD_POTION->"Drink to restore magical protection.";};
             g.drawString(has?info:"Buy this equipment from the village smith first.",160,241);
             button(g,160,84,gear?"EQUIP GEAR":"EQUIP",has);

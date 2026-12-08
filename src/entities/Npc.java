@@ -2,13 +2,11 @@
  * Code labels and course examples: docs/CODE_GUIDE.md.
  */
 import java.awt.Color;
-import java.awt.Font;
+import java.awt.AlphaComposite;
 import java.awt.Graphics2D;
 import java.awt.Point;
-import java.awt.Polygon;
 import java.awt.geom.Rectangle2D;
 import java.awt.image.BufferedImage;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 
@@ -18,26 +16,32 @@ final class Npc implements Drawable {
     enum Role { VILLAGER, FARMER, WEAVER, SMITH, FISHER, VENDOR, ELDER }
     interface Sprites {
         // [BLOCK: OOP CONTRACT] Npc.frame - Supply the cached animation frame for a direction, action and simulation time.
-        BufferedImage frame(Player.Dir dir,Action action,double time); }
+        BufferedImage frame(Player.Dir dir,Action action,double time);
+        default BufferedImage portrait(){return frame(Player.Dir.DOWN,Action.IDLE,0);}
+    }
     private static final double SPEED=24,TALK_RANGE=46;
-    private static final Font SMALL=new Font("Monospaced",Font.PLAIN,9),BOLD=new Font("Monospaced",Font.BOLD,9);
-    private static final Color INK=new Color(0x19261F),CREAM=new Color(0xF3E8CE),GOLD=new Color(0xE8C681),
-            BUBBLE=new Color(24,36,29,245),SHADOW=new Color(0,0,0,65);
+    private static final double COMMUTE_SPEED=64, DOOR_SECONDS=.32;
+    private static final Color SHADOW=new Color(0,0,0,65);
     private final String id,name;
     private final Role role;
     private final Sprites art;
-    private final String[] dialogue;
+    private final List<String> dialogue;
     // [SECTION: DSA - CIRCULAR LINKED LIST / COMPOSITION] Repeat the authored friendly patrol route.
     private final CircularList<Point> patrol=new CircularList<>();
-    private double x,y,animationTime,waitTime,speechTime;
+    private double x,y,animationTime,waitTime;
     double px,py;
     private Player.Dir dir=Player.Dir.DOWN;
     private Action action=Action.IDLE;
     private List<Point> path=List.of();
-    private int pathIndex,nextLine;
-    private boolean nearby;
-    private String currentText="";
-    private List<String> wrapped=List.of();
+    private int pathIndex;
+    private enum Routine { DAY, HOMEWARD, ENTERING, INSIDE, LEAVING, WORKWARD }
+    private Routine routine=Routine.DAY;
+    private final VillageRoute commute=new VillageRoute(8,5);
+    private final VillageRoute.Spot station;
+    private World.Building home;
+    private VillageRoute.Spot doorstep,interior;
+    private double doorTime;
+    private int raidHealth=3;
 
     // [BLOCK: FUNCTION] Npc.Npc - Initialize Npc state.
     Npc(String id,String name,Role role,double x,double y,Sprites art,List<Point> tilePatrol,String...dialogue){
@@ -45,15 +49,16 @@ final class Npc implements Drawable {
             throw new IllegalArgumentException("Invalid NPC identity or position");
         this.id=id;this.name=name;this.role=Objects.requireNonNull(role);this.art=Objects.requireNonNull(art);
         this.x=px=x;this.y=py=y;
+        station=new VillageRoute.Spot(x,y);
         Objects.requireNonNull(tilePatrol);
         if(tilePatrol.size()>16)throw new IllegalArgumentException("Patrol is too large");
         for(Point point:tilePatrol){
             if(point==null||point.x<0||point.y<0)throw new IllegalArgumentException("Invalid patrol point");
             patrol.add(new Point(point));
         }
-        this.dialogue=Objects.requireNonNull(dialogue).clone();
-        for(String line:this.dialogue)if(line==null||line.isBlank()||line.length()>300)
+        for(String line:Objects.requireNonNull(dialogue))if(line==null||line.isBlank()||line.length()>300)
             throw new IllegalArgumentException("Invalid dialogue");
+        this.dialogue=List.of(dialogue);
         waitTime=.8+Math.floorMod(id.hashCode(),12)*.1;
     }
     // [BLOCK: FUNCTION] Npc.id - Handle id for Npc.
@@ -66,37 +71,51 @@ final class Npc implements Drawable {
     double x(){return x;}
     // [BLOCK: FUNCTION] Npc.y - Handle y for Npc.
     double y(){return y;}
-    // [BLOCK: FUNCTION] Npc.dialogue - Handle dialogue for Npc.
-    String dialogue(){return currentText;}
+    void assignHome(World.Building house){
+        home=house;
+        doorstep=new VillageRoute.Spot(house.doorX(),house.y+8);
+        interior=new VillageRoute.Spot(house.doorX(),house.doorY());
+    }
+    World.Building home(){return home;}
+    void restoreSchedule(World world){
+        if(home==null||!world.dayNight.night())return;
+        routine=Routine.INSIDE;
+        home.sheltered(true);
+        x=interior.x();y=interior.y();savePrev();
+    }
+    VillageRoute.Spot doorstep(){return doorstep;}
+    boolean visible(){return routine!=Routine.INSIDE;}
+    boolean outdoors(){return routine==Routine.DAY||routine==Routine.HOMEWARD||routine==Routine.WORKWARD;}
+    boolean available(){return outdoors()&&raidHealth>0;}
+    boolean canBeRaided(){return home!=null&&raidHealth>0;}
+    void hitByRaid(){if(canBeRaided())raidHealth--;}
+    // [BLOCK: NPC DIALOGUE DATA] Expose immutable lines and the cached portrait for this villager style.
+    List<String> lines(){return dialogue;}
+    BufferedImage portrait(){return art.portrait();}
     // [BLOCK: FUNCTION] Npc.action - Handle action for Npc.
     Action action(){return action;}
     // [BLOCK: FUNCTION] Npc.direction - Handle direction for Npc.
     Player.Dir direction(){return dir;}
     // [BLOCK: FUNCTION] Npc.animationTime - Handle animation time for Npc.
     double animationTime(){return animationTime;}
-    // [BLOCK: FUNCTION] Npc.isSpeaking - Handle is speaking for Npc.
-    boolean isSpeaking(){return speechTime>0&&!currentText.isEmpty();}
     // [BLOCK: FUNCTION] Npc.savePrev - Handle save prev for Npc.
     void savePrev(){px=x;py=y;}
     // [BLOCK: FUNCTION] Npc.canTalk - Handle can talk for Npc.
     boolean canTalk(Player player){
-        return dialogue.length>0&&player.alive()&&!player.airborne()&&!player.dashing()
-                &&player.state!=Player.State.HURT&&player.state!=Player.State.ATTACK
+        return available()&&!dialogue.isEmpty()&&player.alive()&&!player.airborne()&&!player.dashing()&&!player.drinking()
+                &&player.state!=Player.State.HURT&&player.state!=Player.State.ATTACK&&player.state!=Player.State.BASH
                 &&Math.hypot(player.x-x,player.y-y)<=TALK_RANGE;
     }
-    // [BLOCK: NPC: DIALOGUE] Npc.talk - Advance dialogue only when the player can interact.
-    boolean talk(Player player){
-        if(!canTalk(player))return false;
-        currentText=dialogue[nextLine];nextLine=(nextLine+1)%dialogue.length;
-        wrapped=wrap(currentText);speechTime=4.5;action=Action.IDLE;face(player.x-x,player.y-y);return true;
+    // [BLOCK: NPC: DIALOGUE] Face Agyu and stop the worker or patrol pose for the conversation.
+    void facePlayer(Player player){
+        action=Action.IDLE;
+        face(player.x-x,player.y-y);
     }
     // [BLOCK: NPC: COMPOSITION / GRAPH ROUTES] Npc.update - Advance work, conversation and collision-safe circular patrol movement.
-    void update(double dt,World world,Player player){
+    void update(double dt,World world){
         if(dt<=0||!Double.isFinite(dt))return;
-        animationTime+=dt;speechTime=Math.max(0,speechTime-dt);nearby=canTalk(player);
-        if(isSpeaking()&&Math.hypot(player.x-x,player.y-y)>112)speechTime=0;
-        if(isSpeaking()){action=Action.IDLE;face(player.x-x,player.y-y);return;}
-        currentText="";
+        animationTime+=dt;
+        if(home!=null&&updateRoutine(dt,world))return;
         if(stationaryWorker()){action=Action.WORK;return;}
         action=Action.IDLE;
         if(patrol.size()==0)return;
@@ -121,14 +140,91 @@ final class Npc implements Drawable {
             action=Action.WALK;remaining-=travel;if(travel>=distance-1e-6)pathIndex++;
         }
     }
+    private boolean updateRoutine(double dt,World world){
+        DayNightCycle clock=world.dayNight;
+        boolean homeTime=clock.night()||clock.phaseSeconds()>=DayNightCycle.PHASE_SECONDS-DayNightCycle.TRANSITION_SECONDS;
+        if(!homeTime)raidHealth=3;
+        if(raidHealth==0&&outdoors()){action=Action.IDLE;return true;}
+        if(homeTime&&(routine==Routine.DAY||routine==Routine.WORKWARD)){
+            path=List.of();pathIndex=0;routine=Routine.HOMEWARD;
+        }else if(!homeTime&&routine==Routine.HOMEWARD){
+            routine=Routine.WORKWARD;
+        }else if(!homeTime&&routine==Routine.INSIDE){
+            home.sheltered(false);
+            changeDoorwayState(Routine.LEAVING);
+        }
+        action=Action.IDLE;
+        switch(routine){
+            case DAY: return false;
+            case HOMEWARD:
+                if(commute(dt,world,doorstep))changeDoorwayState(Routine.ENTERING);
+                break;
+            case WORKWARD:
+                if(commute(dt,world,station)){waitTime=.5;routine=Routine.DAY;}
+                break;
+            case ENTERING, LEAVING:
+                crossDoorway(dt,world);
+                break;
+            case INSIDE: break;
+        }
+        return true;
+    }
+
+    private void changeDoorwayState(Routine next){
+        routine=next;
+        doorTime=0;
+        dir=next==Routine.ENTERING?Player.Dir.UP:Player.Dir.DOWN;
+    }
+
+    private boolean commute(double dt,World world,VillageRoute.Spot destination){
+        if(destination.distance(x,y)<.1)return true;
+        VillageRoute.Spot next=commute.next(world,x,y,destination,dt);
+        if(next!=null&&!walkToward(dt,world,next,COMMUTE_SPEED,null))commute.obstructed();
+        return destination.distance(x,y)<.1;
+    }
+
+    private void crossDoorway(double dt,World world){
+        boolean entering=routine==Routine.ENTERING;
+        VillageRoute.Spot end=entering?interior:doorstep;
+        if(doorTime<DOOR_SECONDS){
+            doorTime+=dt;
+            home.doorProgress(Math.min(1,doorTime/DOOR_SECONDS));
+        }else if(end.distance(x,y)>.1){
+            walkToward(dt,world,end,44,home);
+        }else{
+            doorTime+=dt;
+            home.doorProgress(Math.max(0,2-doorTime/DOOR_SECONDS));
+            if(doorTime>=2*DOOR_SECONDS){
+                routine=entering?Routine.INSIDE:Routine.WORKWARD;
+                home.sheltered(entering);
+            }
+        }
+    }
+
+    private boolean walkToward(double dt,World world,VillageRoute.Spot target,double speed,World.Building doorway){
+        double distance=target.distance(x,y);
+        if(distance<.1)return true;
+        double travel=Math.min(speed*dt,distance);
+        face(target.x()-x,target.y()-y);
+        action=Action.WALK;
+        int steps=Math.max(1,(int)Math.ceil(travel/3));
+        double dx=(target.x()-x)*travel/(distance*steps),dy=(target.y()-y)*travel/(distance*steps);
+        for(int i=0;i<steps;i++)if(!move(dx,dy,world,doorway))return false;
+        return true;
+    }
     // [BLOCK: FUNCTION] Npc.stationaryWorker - Handle stationary worker for Npc.
     private boolean stationaryWorker(){return role==Role.SMITH||role==Role.FISHER||role==Role.WEAVER||role==Role.VENDOR||role==Role.ELDER||(role==Role.FARMER&&patrol.size()==0);}
     // [BLOCK: FUNCTION] Npc.finishLeg - Handle finish leg for Npc.
     private void finishLeg(){path=List.of();pathIndex=0;if(patrol.size()>0)patrol.advance();waitTime=1.2;action=Action.IDLE;}
     // [BLOCK: FUNCTION] Npc.move - Handle move for Npc.
     private boolean move(double mx,double my,World world){
-        boolean clear=true;x+=mx;if(world.blocked(feetBox())){x-=mx;clear=false;}
-        y+=my;if(world.blocked(feetBox())){y-=my;clear=false;}return clear;
+        return move(mx,my,world,null);
+    }
+    private boolean move(double mx,double my,World world,World.Building doorway){
+        boolean clear=true;
+        x+=mx;if(world.blocked(feetBox(),doorway)){x-=mx;clear=false;}
+        y+=my;if(world.blocked(feetBox(),doorway)){y-=my;clear=false;}
+        return clear;
     }
     // [BLOCK: FUNCTION] Npc.feetBox - Handle feet box for Npc.
     Rectangle2D.Double feetBox(){return new Rectangle2D.Double(x-4,y-5,8,5);}
@@ -138,63 +234,31 @@ final class Npc implements Drawable {
         dir=Math.abs(dx)>Math.abs(dy)?dx<0?Player.Dir.LEFT:Player.Dir.RIGHT:dy<0?Player.Dir.UP:Player.Dir.DOWN;
     }
     // [BLOCK: FUNCTION] Npc.sortY - Handle sort y for Npc.
-    public double sortY(){return y;}
+    public double sortY(){return home!=null&&!outdoors()?Math.max(y,home.y+.01):y;}
     // [BLOCK: FUNCTION] Npc.renderX - Handle render x for Npc.
-    private double renderX(double alpha){return px+(x-px)*blend(alpha);}
+    double renderX(double alpha){return px+(x-px)*blend(alpha);}
     // [BLOCK: FUNCTION] Npc.renderY - Handle render y for Npc.
-    private double renderY(double alpha){return py+(y-py)*blend(alpha);}
+    double renderY(double alpha){return py+(y-py)*blend(alpha);}
     // [BLOCK: FUNCTION] Npc.blend - Handle blend for Npc.
     private static double blend(double alpha){return Math.max(0,Math.min(1,alpha));}
     // [BLOCK: FUNCTION] Npc.draw - Render draw using the current graphics state.
     public void draw(Graphics2D target,int camX,int camY,double alpha){
+        if(!visible())return;
         Graphics2D g=(Graphics2D)target.create();
         try{
             int sx=(int)Math.round(renderX(alpha))-camX,sy=(int)Math.round(renderY(alpha))-camY;
+            int threshold=home==null?sy:(int)Math.round(home.doorY())-camY;
+            if(!outdoors()&&sy<threshold+12){
+                int aperture=home.doorWidth();
+                int top=(int)Math.round(home.y)+home.doorTop()-camY;
+                g.clipRect(sx-aperture/2,top,aperture,threshold-top+13);
+                float opacity=(float)blend((sy-threshold)/12.0);
+                g.setComposite(AlphaComposite.SrcOver.derive(opacity));
+            }
             g.setColor(SHADOW);g.fillOval(sx-9,sy-3,18,6);
             BufferedImage frame=art.frame(dir,action,animationTime);
+            if(raidHealth==0&&outdoors())g.rotate(Math.PI/2,sx,sy-12);
             if(frame!=null)g.drawImage(frame,sx-frame.getWidth()/2,sy-63,null);
-            if(nearby&&!isSpeaking()){
-                g.setFont(SMALL);String prompt="[E] "+name;int width=g.getFontMetrics().stringWidth(prompt);
-                g.setColor(BUBBLE);g.fillRect(sx-width/2-3,sy-76,width+6,12);
-                g.setColor(CREAM);g.drawString(prompt,sx-width/2,sy-67);
-            }
         }finally{g.dispose();}
-    }
-    // [BLOCK: FUNCTION] Npc.drawDialogue - Render draw dialogue using the current graphics state.
-    void drawDialogue(Graphics2D target,int camX,int camY,double alpha,int viewW,int viewH){
-        if(!isSpeaking()||viewW<48||viewH<48)return;
-        int sx=(int)Math.round(renderX(alpha))-camX,sy=(int)Math.round(renderY(alpha))-camY;
-        if(sx< -32||sx>viewW+32||sy< -32||sy>viewH+64)return;
-        Graphics2D g=(Graphics2D)target.create();
-        try{
-            g.clipRect(0,0,viewW,viewH);g.setFont(SMALL);
-            int width=g.getFontMetrics().stringWidth(name);
-            for(String line:wrapped)width=Math.max(width,g.getFontMetrics().stringWidth(line));
-            width=Math.min(viewW-16,width+18);
-            int height=25+wrapped.size()*11,bx=Math.max(8,Math.min(viewW-width-8,sx-width/2));
-            int by=Math.max(8,Math.min(viewH-height-8,sy-75-height));
-            if(by<45&&bx<245)by=45;
-            if(by<104&&bx+width>365)by=104;
-            if(by+height>sy-58&&sy+height+18<viewH)by=sy+10;
-            g.setColor(BUBBLE);g.fillRect(bx,by,width,height);g.setColor(GOLD);g.drawRect(bx,by,width,height);
-            if(by+height<sy-63){
-                int tail=Math.max(bx+7,Math.min(bx+width-7,sx));
-                Polygon triangle=new Polygon(new int[]{tail-4,tail+4,tail},new int[]{by+height,by+height,by+height+5},3);
-                g.setColor(BUBBLE);g.fillPolygon(triangle);
-            }
-            g.setFont(BOLD);g.setColor(GOLD);g.drawString(name,bx+9,by+12);
-            g.setFont(SMALL);g.setColor(CREAM);int lineY=by+25;
-            for(String line:wrapped){g.drawString(line,bx+9,lineY);lineY+=11;}
-        }finally{g.dispose();}
-    }
-    // [BLOCK: FUNCTION] Npc.wrap - Handle wrap for Npc.
-    private static List<String> wrap(String text){
-        List<String> lines=new ArrayList<>();StringBuilder line=new StringBuilder();
-        for(String word:text.trim().split("\\s+")){
-            if(line.length()>0&&line.length()+word.length()+1>38){lines.add(line.toString());line.setLength(0);}
-            while(word.length()>38){lines.add(word.substring(0,38));word=word.substring(38);}
-            if(line.length()>0)line.append(' ');line.append(word);
-        }
-        if(line.length()>0)lines.add(line.toString());return List.copyOf(lines);
     }
 }

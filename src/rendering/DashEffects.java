@@ -74,7 +74,14 @@ final class DashEffects {
             float global = incoming instanceof AlphaComposite ? ((AlphaComposite) incoming).getAlpha() : 1;
             for (Ghost ghost : ghosts) {
                 g.setComposite(AlphaComposite.getInstance(AlphaComposite.SRC_OVER, (float) (global * .32 * ghost.life / .22)));
-                GameScale.agyuFrame(g,ghost.image,Math.round(ghost.x)-cx,Math.round(ghost.y)-cy);
+                long x = Math.round(ghost.x) - cx, y = Math.round(ghost.y) - cy;
+                if (ghost.image.getWidth() == HeldItemArt.WIDTH) {
+                    Graphics2D body = GameScale.agyuGraphics(g, x, y);
+                    try { HeldItemArt.drawFrame(body, 0, 0, ghost.image); }
+                    finally { body.dispose(); }
+                } else {
+                    GameScale.agyuFrame(g, ghost.image, x, y);
+                }
             }
             for (Bolt bolt : bolts) {
                 g.setComposite(AlphaComposite.getInstance(AlphaComposite.SRC_OVER, (float) (global * .8 * bolt.life / .18)));

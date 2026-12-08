@@ -11,7 +11,6 @@ import java.io.IOException;
  */
 final class HeldItemArt {
     static final int POSES=8,WIDTH=128,HEIGHT=128,FOOT_X=64,FOOT_Y=92;
-    static final int GUARD_SHIELD_Y=-22;
     private static final int SOURCE_FOOT_X=32,SOURCE_FOOT_Y=63;
     private static final Inventory.Item[] POTIONS={Inventory.Item.HEALTH_POTION,
             Inventory.Item.ENERGY_POTION,Inventory.Item.SHIELD_POTION};
@@ -27,13 +26,13 @@ final class HeldItemArt {
 
     // [BLOCK: ORIGINAL SPRITE STARTUP] HeldItemArt.load - Cache every supplied frame without replacing body pixels.
     static void load()throws IOException{
-        EquipmentArt.clearCarriedCache();
-        idleFrames=wrapAll(Assets.idle);
-        walkFrames=wrapAll(Assets.walk);
-        runFrames=wrapAll(Assets.run);
-        hurtFrames=wrapAll(Assets.hurt);
+        GearPoseArt.clear();
+        idleFrames=wrapAll(Assets.idle,GearPoseArt.Animation.IDLE);
+        walkFrames=wrapAll(Assets.walk,GearPoseArt.Animation.WALK);
+        runFrames=wrapAll(Assets.run,GearPoseArt.Animation.RUN);
+        hurtFrames=wrapAll(Assets.hurt,GearPoseArt.Animation.HURT);
         guardFrames=new BufferedImage[Player.Dir.values().length];
-        for(Player.Dir dir:Player.Dir.values())guardFrames[dir.ordinal()]=wrap(ShieldGuard.bodies[dir.ordinal()][0],null,dir,0);
+        for(Player.Dir dir:Player.Dir.values())guardFrames[dir.ordinal()]=wrap(ShieldGuard.bodies[dir.ordinal()][0],null,dir,0,GearPoseArt.Animation.GUARD,0);
 
         potionIdle=new BufferedImage[POTIONS.length][4][POSES][];
         potionWalk=new BufferedImage[POTIONS.length][4][POSES][];
@@ -42,27 +41,28 @@ final class HeldItemArt {
         drinkWalk=new BufferedImage[POTIONS.length][4][POSES][];
         for(int kind=0;kind<POTIONS.length;kind++)for(Player.Dir dir:Player.Dir.values())for(int phase=0;phase<POSES;phase++){
             Inventory.Item item=POTIONS[kind];int facing=dir.ordinal();
-            potionIdle[kind][facing][phase]=single(wrap(Assets.idle[facing][phase],item,dir,0));
-            potionWalk[kind][facing][phase]=single(wrap(Assets.walk[facing][phase],item,dir,0));
-            potionRun[kind][facing][phase]=single(wrap(Assets.run[facing][phase],item,dir,0));
-            drinkIdle[kind][facing][phase]=single(wrap(Assets.idle[facing][phase],item,dir,phase));
-            drinkWalk[kind][facing][phase]=single(wrap(Assets.walk[facing][phase],item,dir,phase));
+            potionIdle[kind][facing][phase]=single(wrap(Assets.idle[facing][phase],item,dir,0,GearPoseArt.Animation.IDLE,phase));
+            potionWalk[kind][facing][phase]=single(wrap(Assets.walk[facing][phase],item,dir,0,GearPoseArt.Animation.WALK,phase));
+            potionRun[kind][facing][phase]=single(wrap(Assets.run[facing][phase],item,dir,0,GearPoseArt.Animation.RUN,phase));
+            drinkIdle[kind][facing][phase]=single(wrap(Assets.idle[facing][phase],item,dir,phase,GearPoseArt.Animation.IDLE,phase));
+            drinkWalk[kind][facing][phase]=single(wrap(Assets.walk[facing][phase],item,dir,phase,GearPoseArt.Animation.WALK,phase));
         }
     }
 
     // [BLOCK: ARRAY PREPARATION] HeldItemArt.wrapAll - Preserve all direction and animation entries at one common foot anchor.
-    private static BufferedImage[][] wrapAll(BufferedImage[][] sources){
+    private static BufferedImage[][] wrapAll(BufferedImage[][] sources,GearPoseArt.Animation animation){
         BufferedImage[][] result=new BufferedImage[sources.length][];
         for(int dir=0;dir<sources.length;dir++){
             result[dir]=new BufferedImage[sources[dir].length];
             for(int phase=0;phase<sources[dir].length;phase++)
-                result[dir][phase]=wrap(sources[dir][phase],null,Player.Dir.values()[dir],0);
+                result[dir][phase]=wrap(sources[dir][phase],null,Player.Dir.values()[dir],0,animation,phase);
         }
         return result;
     }
 
     // [BLOCK: WHOLE-FRAME COMPOSITION] HeldItemArt.wrap - Copy the complete native PNG and optionally add one bottle.
-    private static BufferedImage wrap(BufferedImage source,Inventory.Item potion,Player.Dir dir,int drinkPose){
+    private static BufferedImage wrap(BufferedImage source,Inventory.Item potion,Player.Dir dir,int drinkPose,
+            GearPoseArt.Animation animation,int phase){
         BufferedImage image=new BufferedImage(WIDTH,HEIGHT,BufferedImage.TYPE_INT_ARGB);
         Graphics2D g=image.createGraphics();
         try{
@@ -79,7 +79,7 @@ final class HeldItemArt {
             int pixel=source.getRGB(sx,sy);
             if((pixel>>>24)!=0)image.setRGB(FOOT_X-SOURCE_FOOT_X+sx,FOOT_Y-SOURCE_FOOT_Y+sy,pixel);
         }
-        return image;
+        return GearPoseArt.register(image,animation,dir,phase);
     }
 
     // [BLOCK: POTION OVERLAY] HeldItemArt.drawBottle - Move only the selected bottle from the hand to the mouth.
@@ -134,6 +134,11 @@ final class HeldItemArt {
     // [BLOCK: CACHED AFTERIMAGE] HeldItemArt.ghost - Reuse the complete native run sprite for dash trails.
     static BufferedImage ghost(Inventory.Item item,Player.Dir dir,int pose){return Assets.run[dir.ordinal()][Math.floorMod(pose,POSES)];}
 
+    static BufferedImage dashFrame(Inventory.Item item,Player.Dir dir,int pose,
+            EquipmentLoadout.Level spearLevel,EquipmentLoadout.Level shieldLevel){
+        return GearPoseArt.carried(runFrame(item,dir,pose),spearLevel,shieldLevel);
+    }
+
     // [BLOCK: CACHED DRAW] HeldItemArt.draw - Draw an original idle phase about the shared native foot anchor.
     static void draw(Graphics2D g,int x,int y,Inventory.Item item,Player.Dir dir,int pose){
         drawFrame(g,x,y,frame(item,dir,pose));
@@ -142,7 +147,7 @@ final class HeldItemArt {
     // [BLOCK: EQUIPPED IDLE DRAW] HeldItemArt.draw - Keep the authored body and replace only the purchased gear layer.
     static void draw(Graphics2D g,int x,int y,Inventory.Item item,Player.Dir dir,int pose,
             EquipmentLoadout.Level spearLevel,EquipmentLoadout.Level shieldLevel){
-        drawEquipmentFrame(g,x,y,frame(item,dir,pose),dir,spearLevel,shieldLevel,false);
+        drawEquipmentFrame(g,x,y,frame(item,dir,pose),spearLevel,shieldLevel);
     }
 
     // [BLOCK: WALK DRAW] HeldItemArt.drawWalk - Draw all eight authored walking frames by traveled distance.
@@ -153,7 +158,7 @@ final class HeldItemArt {
     // [BLOCK: EQUIPPED WALK DRAW] HeldItemArt.drawWalk - Preserve all eight source phases while showing the equipped tiers.
     static void drawWalk(Graphics2D g,int x,int y,Inventory.Item item,Player.Dir dir,double distance,
             EquipmentLoadout.Level spearLevel,EquipmentLoadout.Level shieldLevel){
-        drawEquipmentFrame(g,x,y,walkFrame(item,dir,motionPhase(distance,false)),dir,spearLevel,shieldLevel,false);
+        drawEquipmentFrame(g,x,y,walkFrame(item,dir,motionPhase(distance,false)),spearLevel,shieldLevel);
     }
 
     // [BLOCK: RUN DRAW] HeldItemArt.drawRun - Draw all eight authored running frames by traveled distance.
@@ -164,7 +169,7 @@ final class HeldItemArt {
     // [BLOCK: EQUIPPED RUN DRAW] HeldItemArt.drawRun - Keep sprint motion and update only the held equipment.
     static void drawRun(Graphics2D g,int x,int y,Inventory.Item item,Player.Dir dir,double distance,
             EquipmentLoadout.Level spearLevel,EquipmentLoadout.Level shieldLevel){
-        drawEquipmentFrame(g,x,y,runFrame(item,dir,motionPhase(distance,true)),dir,spearLevel,shieldLevel,false);
+        drawEquipmentFrame(g,x,y,runFrame(item,dir,motionPhase(distance,true)),spearLevel,shieldLevel);
     }
 
     // [BLOCK: HURT DRAW] HeldItemArt.drawHurt - Draw the original reaction animation without equipment replacement.
@@ -174,7 +179,7 @@ final class HeldItemArt {
 
     static void drawHurt(Graphics2D g,int x,int y,Player.Dir dir,double time,
             EquipmentLoadout.Level spearLevel,EquipmentLoadout.Level shieldLevel){
-        drawEquipmentFrame(g,x,y,hurtFrame(dir,(int)(time*10)),dir,spearLevel,shieldLevel,false);
+        drawEquipmentFrame(g,x,y,hurtFrame(dir,(int)(time*10)),spearLevel,shieldLevel);
     }
 
     // [BLOCK: COMPLETE GUARD FRAME] HeldItemArt.guardFrame - Keep the supplied shield-and-spear guard pose whole and stable.
@@ -188,7 +193,7 @@ final class HeldItemArt {
     // [BLOCK: EQUIPPED GUARD DRAW] HeldItemArt.drawGuard - Replace the guard spear and shield without altering Agyu's pose.
     static void drawGuard(Graphics2D g,int x,int y,Inventory.Item held,Player.Dir dir,double distance,boolean moving,
             EquipmentLoadout.Level spearLevel,EquipmentLoadout.Level shieldLevel){
-        drawEquipmentFrame(g,x,y,guardFrame(held,dir,distance,moving),dir,spearLevel,shieldLevel,true);
+        drawEquipmentFrame(g,x,y,guardFrame(held,dir,distance,moving),spearLevel,shieldLevel);
     }
 
     // [BLOCK: PROFILE COMPATIBILITY] HeldItemArt.isProfile - Identify the source strip used for left and right walking.
@@ -220,16 +225,16 @@ final class HeldItemArt {
         if(kind<0){draw(g,x,y,item,dir,walkPose(time,false),spearLevel,shieldLevel);return;}
         int phase=Math.floorMod(pose,POSES),facing=dir.ordinal();
         BufferedImage image=(moving?drinkWalk:drinkIdle)[kind][facing][phase][0];
-        drawEquipmentFrame(g,x,y,image,dir,spearLevel,shieldLevel,false);
+        drawEquipmentFrame(g,x,y,image,spearLevel,shieldLevel);
     }
 
     // [BLOCK: FRAME ANCHOR] HeldItemArt.drawFrame - Apply one common foot registration to every state.
-    private static void drawFrame(Graphics2D g,int x,int y,BufferedImage image){g.drawImage(image,x-FOOT_X,y-FOOT_Y,null);}
+    static void drawFrame(Graphics2D g,int x,int y,BufferedImage image){g.drawImage(image,x-FOOT_X,y-FOOT_Y,null);}
 
     // [BLOCK: REGISTERED GEAR FRAME] Keep the original feet and use the cached replacement at the same anchor.
-    private static void drawEquipmentFrame(Graphics2D g,int x,int y,BufferedImage image,Player.Dir dir,
-            EquipmentLoadout.Level spearLevel,EquipmentLoadout.Level shieldLevel,boolean guard){
-        drawFrame(g,x,y,EquipmentArt.carried(image,dir,spearLevel,shieldLevel,guard));
+    private static void drawEquipmentFrame(Graphics2D g,int x,int y,BufferedImage image,
+            EquipmentLoadout.Level spearLevel,EquipmentLoadout.Level shieldLevel){
+        drawFrame(g,x,y,GearPoseArt.carried(image,spearLevel,shieldLevel));
     }
 
     // [BLOCK: DISTANCE PHASE] HeldItemArt.motionPhase - Advance all eight frames without time-based foot sliding.
@@ -241,6 +246,4 @@ final class HeldItemArt {
     // [BLOCK: TIME PHASE] HeldItemArt.walkPose - Advance all eight original frames for idle previews and dash trails.
     static int walkPose(double time,boolean running){return Math.floorMod((int)(time*(running?12:8)),POSES);}
 
-    // [BLOCK: SHIELD EFFECT ANCHOR] HeldItemArt.shieldX - Place block feedback over the authored shield face.
-    static int shieldX(Player.Dir dir){return switch(dir){case DOWN->11;case UP->-10;case RIGHT->9;case LEFT->-10;};}
 }

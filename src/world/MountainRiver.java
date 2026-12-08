@@ -10,6 +10,7 @@ import java.util.List;
 /** Terrain and artwork are prepared once; only simulation time controls water animation. */
 final class MountainRiver implements Drawable {
     static final int CENTER_C=176,SOURCE_R=82;
+    static final int VIEWING_BANK_COL=178,VIEWING_BANK_ROW=88;
     private final World world;
     private final Rectangle2D.Double visual=new Rectangle2D.Double((CENTER_C+.5)*World.T-512,46*World.T,1024,1280);
     static final int COVE_X=(int)((CENTER_C+.5)*World.T)-WaterfallArt.FALL_X,COVE_Y=SOURCE_R*World.T-WaterfallArt.FOOT;

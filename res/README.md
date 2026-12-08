@@ -9,3 +9,5 @@ player/equipment/ packs 24 authored body poses with wrist anchors. HeldItemArt c
 waterfall/ holds the detailed mountain, eight-phase cove/cascade atlases, river textures and a matching water surface mask. WaterfallArt caches them once; large source artwork and the GIF remain outside runtime resources.
 
 The river uses eight native pattern tiles per animation phase, sampled from the pond, plus matching bank strips and a precise tapered-connector mask. Character equipment, guard movement, title preview and dash afterimages share the same prepared body proportions.
+
+`dialogue/villagers.png` contains six original village portraits. DialoguePortraits trims and caches the transparent busts at startup. The reference and ImageGen prompt are recorded in [village-dialogue-portraits.txt](../art/prompts/village-dialogue-portraits.txt).

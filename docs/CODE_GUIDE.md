@@ -43,6 +43,12 @@ Queue and stack describe different operation rules even though both use ArrayDeq
 
 Composition is visible in Player's owned Inventory, SpearAttack, ShieldGuard, JumpMotion, EnergyMeter, DashMotion, ShieldMeter, Hotbar and PotionEffects, and in each actor's patrol object. Enums describe state, direction, items and NPC roles. Constructors establish valid initial state.
 
+## Village conversations and side quests
+
+[VillageDialogue](../src/app/VillageDialogue.java) owns the ordered dialogue pages and current choice. [DialogueScreen](../src/rendering/DialogueScreen.java) reads that state and shares its button bounds with mouse input. GamePanel routes clicks through a bounded FIFO during the conversation.
+
+[SideQuests](../src/dsa/SideQuests.java) uses an EnumMap for accepted quest progress and an EnumSet to prevent duplicate payouts. The same state supplies objectives and rewards to dialogue, the journal, and map markers. Boar progress uses the existing defeat queue.
+
 ## Collision and gate examples
 
 [Palisade](../src/world/Palisade.java) stores four gates in an array and uses a 2D lookup for gateway clearance. Its abstract Piece contract is implemented by Wall and Gate, and Gate also implements World's obstacle contract. Gate open state is private; safe interaction and the navigation-version cache keep movement, routing and the map consistent.

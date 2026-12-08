@@ -16,14 +16,27 @@ final class ForestRegion {
     private static BufferedImage[] ground;
     // [SECTION: DSA - 2D ARRAY] Reserve clear walking lanes before placing any solid roots.
     private final boolean[][] trails;
+    private final ArenaBiome[][] biomes;
+    private final List<ShrinePillar> pillars=new ArrayList<>(12);
     private final List<Point> camps=List.of(new Point(67,40),new Point(118,61),new Point(87,103),new Point(34,76));
-    record Arena(int id,String name,int c,int r,int rx,int ry) {}
-    private final List<Arena> arenas=List.of(new Arena(1,"WEST CLEARING",22,25,8,7),
-            new Arena(2,"EAST CLEARING",144,24,8,7),new Arena(3,"SOUTH CLEARING",96,132,8,7));
+    record Arena(int id,ArenaBiome biome,int c,int r,int rx,int ry) {
+        String name(){return biome.name;}
+        double x(){return (c+.5)*World.T;}
+        double y(){return (r+.5)*World.T;}
+    }
+    private record ShrinePillar(ArenaBiome biome,double x,double y,Rectangle2D.Double collider) implements Drawable,World.Obstacle {
+        ShrinePillar(ArenaBiome biome,double x,double y){this(biome,x,y,new Rectangle2D.Double(x-6,y-8,12,9));}
+        @Override public double sortY(){return y;}
+        @Override public void draw(Graphics2D g,int cx,int cy,double alpha){g.drawImage(biome.pillar,(int)x-cx-15,(int)y-cy-56,null);}
+    }
+    private final List<Arena> arenas=List.of(
+            new Arena(1,ArenaBiome.KITANGLAD,22,25,8,7),
+            new Arena(2,ArenaBiome.PULANGI,144,24,8,7),
+            new Arena(3,ArenaBiome.KALATUNGAN,96,132,8,7));
     private int treeCount;
     // [BLOCK: SEEDED WORLD] ForestRegion.ForestRegion - Connect the four gates to a woodland loop and reserve combat clearings.
     ForestRegion(World world,long seed){
-        this.world=world;cacheGround();trails=new boolean[world.rows][world.cols];
+        this.world=world;cacheGround();trails=new boolean[world.rows][world.cols];biomes=new ArenaBiome[world.rows][world.cols];
         line(42,42,117,42);line(117,42,117,102);line(117,102,42,102);line(42,102,42,42);
         line(77,World.VILLAGE_MIN+1,77,42);line(77,World.VILLAGE_MIN+World.VILLAGE_ROWS-2,77,102);
         line(World.VILLAGE_MIN+1,72,42,72);line(World.VILLAGE_MIN+World.VILLAGE_COLS-2,72,117,72);
@@ -40,7 +53,13 @@ final class ForestRegion {
             int[] site=World.TRAIL_SITES[i];clearing(site[0],site[1],4,4);
         }
         for(Point camp:camps)clearing(camp.x,camp.y,3,3);
-        for(Arena arena:arenas)clearing(arena.c(),arena.r(),arena.rx(),arena.ry());
+        for(Arena arena:arenas){
+            clearing(arena.c(),arena.r(),arena.rx(),arena.ry());
+            for(int dy=-15;dy<=15;dy++)for(int dx=-16;dx<=16;dx++)
+                if(dx*dx/256.0+dy*dy/225.0<=1)biomes[arena.r()+dy][arena.c()+dx]=arena.biome();
+            for(int x:new int[]{-64,64})for(int y:new int[]{-64,64})
+                pillars.add(new ShrinePillar(arena.biome(),arena.x()+x,arena.y()+y));
+        }
         // [SECTION: DSA - SPATIAL GRID] Temporary buckets keep thousands of seeded root checks local during construction.
         List<List<Rectangle2D>> roots=new ArrayList<>(world.rows*world.cols);
         for(int i=0;i<world.rows*world.cols;i++)roots.add(new ArrayList<>());
@@ -67,6 +86,32 @@ final class ForestRegion {
     }
     // [BLOCK: ENCAPSULATION] ForestRegion.arenas - Expose three immutable distant arenas assigned to the villain encounters.
     List<Arena> arenas(){return arenas;}
+    ArenaBiome biomeAt(int c,int r){return biomes[r][c];}
+    List<? extends World.Obstacle> shrineFootprints(){return pillars;}
+
+    void collectShrines(List<Drawable> target,int cx,int cy,int width,int height){
+        for(ShrinePillar pillar:pillars)
+            if(pillar.x()>cx-36&&pillar.x()<cx+width+36&&pillar.y()>cy-12&&pillar.y()<cy+height+64)target.add(pillar);
+    }
+
+    void drawShrines(Graphics2D g,int cx,int cy,int width,int height){
+        for(Arena arena:arenas){
+            int x=(int)arena.x()-cx-108,y=(int)arena.y()-cy-71;
+            for(int i=0;i<4;i++){
+                int fx=x+112+(i<2?-156:137),fy=y+54+(i%2==0?-120:123);
+                if(fx+96>=0&&fy+54>=0&&fx<width&&fy<height)g.drawImage(arena.biome().feature,fx,fy,null);
+            }
+            if(x+216>=0&&y+164>=0&&x<width&&y<height)g.drawImage(arena.biome().floor,x,y,null);
+        }
+    }
+
+    boolean nearEncounter(double x,double y){
+        for(Arena arena:arenas){
+            double dx=(x-arena.x())/((arena.rx()+3)*World.T),dy=(y-arena.y())/((arena.ry()+3)*World.T);
+            if(dx*dx+dy*dy<1)return true;
+        }
+        return false;
+    }
     // [BLOCK: TRAIL WAYPOINTS] ForestRegion.route - Join authored bends into connected paths through each forest region.
     private void route(int[][] points){for(int i=1;i<points.length;i++)line(points[i-1][0],points[i-1][1],points[i][0],points[i][1]);}
     // [BLOCK: TEXTURE CACHE] ForestRegion.cacheGround - Prepare shaded woodland grass once without changing the source images.

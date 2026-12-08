@@ -44,6 +44,10 @@ public abstract class Enemy implements Drawable, Damageable {
     public final int health(){return hp;}
     // [BLOCK: OOP: ENCAPSULATION] Enemy.maxHealth - Expose the immutable maximum health.
     public final int maxHealth(){return maximum;}
+    final void restoreHealth(int health){
+        hp=Math.max(0,Math.min(maximum,health));
+        if(hp==0){defeatClaimed=true;empowered=false;deathTime=2;}
+    }
     // [BLOCK: OOP DEFAULT REWARD] Enemy.coinReward - Scale ordinary enemy rewards from immutable maximum health.
     int coinReward(){return maximum;}
     // [BLOCK: NIGHT POWER] Enemy.refreshNightPower - Apply the current outdoor night state without altering health, maximum health or rewards.
@@ -69,11 +73,15 @@ public abstract class Enemy implements Drawable, Damageable {
     Rectangle2D.Double hurtBox(){return new Rectangle2D.Double(x-11*scale(),y-17*scale(),22*scale(),17*scale());}
     // [BLOCK: OOP: ENCAPSULATION] Enemy.damage - Clamp private health and apply knockback plus damage effects.
     public void damage(int amount,double fromX,double fromY){
+        applyDamage(amount,fromX,fromY,true);
+    }
+    protected final void applyDamage(int amount,double fromX,double fromY,boolean playerStrike){
         if(amount<=0||!alive())return;
         hp=Math.max(0,hp-amount);flash=0.12;
         double dx=x-fromX,dy=y-fromY,length=Math.max(1,Math.hypot(dx,dy));
         kbx=dx/length*170;kby=dy/length*170;
-        Fx.spark(x,y-8);Fx.hitStop(0.055);Fx.shake(1.5,0.12);
+        Fx.spark(x,y-8);
+        if(playerStrike){Fx.hitStop(0.055);Fx.shake(1.5,0.12);}
         if(!alive()){empowered=false;Fx.poof(x,y-6);}
     }
     // [BLOCK: OOP: POLYMORPHISM / LINKED LIST] Enemy.update - Use subclass stats while chasing the flow field or cycling patrol nodes.

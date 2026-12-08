@@ -1,4 +1,4 @@
-/* FILE PURPOSE: DISPLAY | Shared player/house scale and anchored drawing transforms.
+/* FILE PURPOSE: DISPLAY | Shared character and house scales with anchored drawing transforms.
  * Code labels and course examples: docs/CODE_GUIDE.md.
  */
 import java.awt.Graphics2D;
@@ -7,7 +7,7 @@ import java.awt.image.BufferedImage;
 
 /** Scene proportions, applied about ground anchors rather than image corners. */
 final class GameScale {
-    static final double AGYU=.85,TRADITIONAL_HOME=.80;
+    static final double AGYU=.85,TRADITIONAL_HOME=.80,VILLAGE_GUARD=1.22;
     // [BLOCK: FUNCTION] GameScale.GameScale - Prevent instances of this static helper class.
     private GameScale(){}
     // [BLOCK: FUNCTION] GameScale.agyuGraphics - Handle agyu graphics for GameScale.

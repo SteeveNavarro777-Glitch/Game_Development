@@ -39,13 +39,18 @@ final class WorldLighting {
     }
     // [BLOCK: NIGHT COMPOSITION] WorldLighting.draw - Tint the visible world, preserve actor clarity and leave all simulation untouched.
     void draw(Graphics2D target,World world,Player player,List<Enemy> enemies,int cx,int cy,double alpha){
+        draw(target,world,player,enemies,List.of(),cx,cy,alpha);
+    }
+    void draw(Graphics2D target,World world,Player player,List<Enemy> enemies,List<VillageGuard> guards,int cx,int cy,double alpha){
         double amount=world.dayNight.darkness();if(amount<=.00001)return;
         double blend=Math.max(0,Math.min(1,alpha));Graphics2D mask=shade.createGraphics();
         try{
             mask.setComposite(AlphaComposite.Src);mask.setColor(new Color(9,18,49,(int)Math.round(158*amount)));mask.fillRect(0,0,width,height);
             mask.setRenderingHint(RenderingHints.KEY_INTERPOLATION,RenderingHints.VALUE_INTERPOLATION_BILINEAR);
             pool(mask,player.px+(player.x-player.px)*blend-cx,player.py+(player.y-player.py)*blend-cy-28,132,126,1);
-            for(World.Building house:world.buildings)pool(mask,house.x-cx,house.y-cy-32,76,65,.58f);
+            for(World.Building house:world.buildings)pool(mask,house.x-cx,house.y-cy-32,76,65,house.sheltered()?.7f:.46f);
+            for(VillageGuard guard:guards)if(guard.hasTorch())
+                pool(mask,guard.torchX(blend)-cx,guard.torchY(blend)-cy,68,60,.66f);
             for(World.Prop prop:world.props)if(prop.style==6)pool(mask,prop.x-cx,prop.y-cy-62,92,85,.92f);
             for(Palisade.Gate gate:world.palisade.gates())pool(mask,gate.closed.getCenterX()-cx,gate.closed.getCenterY()-cy-20,82,72,.55f);
             pool(mask,(MountainRiver.CENTER_C+.5)*World.T-cx,MountainRiver.SOURCE_R*World.T-cy-210,100,250,.75f);
@@ -57,6 +62,8 @@ final class WorldLighting {
         try{
             g.drawImage(shade,0,0,null);
             for(World.Building house:world.buildings)warm(g,house.x-cx,house.y-cy-32,46,amount,incoming);
+            for(VillageGuard guard:guards)if(guard.hasTorch())
+                warm(g,guard.torchX(blend)-cx,guard.torchY(blend)-cy,41,amount,incoming);
             for(World.Prop prop:world.props)if(prop.style==6)warm(g,prop.x-cx,prop.y-cy-62,38,amount,incoming);
             g.setComposite(AlphaComposite.getInstance(AlphaComposite.SRC_OVER,incoming));g.setColor(new Color(194,135,255,(int)Math.round(155*amount)));
             for(Enemy enemy:enemies)if(enemy.nightEmpowered()){

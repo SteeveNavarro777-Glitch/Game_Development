@@ -106,6 +106,7 @@ public final class GameTests {
         checks += WildlifeTests.run();
         checks += ForestRevisionTests.run();
         checks += NpcTests.run();
+        checks += VillageNightTests.run();
         checks += GuardVisualTests.run();
         testSession();
         System.out.println("PASS: "+checks+" checks. Indexed solid checks in 20,000 queries: "+indexedChecks);
@@ -225,6 +226,9 @@ public final class GameTests {
             String id=QuestLog.BOSSES[i];ArenaBoss boss=(ArenaBoss)enemies.stream().filter(e->e instanceof ArenaBoss&&((ArenaBoss)e).questId().equals(id)).findFirst().orElseThrow();
             boss.damage(10000,boss.x,boss.y-20);Fx.clear();panel.update(1d/60);
             check(log.done(id),"Villain defeat did not process its quest");
+            check(field(panel,"mode")==GamePanel.Mode.PLAYING&&!log.done("forest"),"Victory interrupted the final conversation");
+            ArenaBossTests.dismissDialogue(panel);
+            panel.update(1d/60);
             if(i<2)check(field(panel,"mode")==GamePanel.Mode.PLAYING&&!log.done("forest"),"Victory ignored an undefeated villain");
         }
         check(field(panel,"mode")==GamePanel.Mode.VICTORY&&log.done("forest"),"The third villain did not finish the journey automatically");

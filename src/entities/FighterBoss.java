@@ -8,12 +8,14 @@ final class FighterBoss extends ArenaBoss {
     private static final double CHARGE_TIME = .5, CHARGE_RADIUS = 46;
     private Attack attack;
     private double chargeSpeed;
+    private double emberX,emberY;
+    private boolean chargeStopped;
 
     FighterBoss(ForestRegion.Arena arena) {
-        super(arena, BossArt.Sheet.FIGHTER, "FIGHTER - ASHEN BLADE", "fighter", 60);
+        super(arena, BossArt.Sheet.FIGHTER, BossIdentity.BAGANI, 60);
     }
 
-    boolean burning() { return health() <= maxHealth() / 2; }
+    boolean burning() { return belowHalf(); }
     @Override protected BossArt.Sheet spriteSheet() {
         return burning() ? BossArt.Sheet.BURNING : BossArt.Sheet.FIGHTER;
     }
@@ -28,6 +30,8 @@ final class FighterBoss extends ArenaBoss {
             case COMBO -> configure(.6, .62, burning() ? .6 : .74, BossArt.Anim.ATTACK);
             case CHARGE -> {
                 chargeSpeed = burning() ? 370 : 330;
+                chargeStopped = false;
+                emberX=Double.NaN;
                 configure(.85, CHARGE_TIME, .92, BossArt.Anim.SKILL);
             }
             case EMBER_FAN -> configure(.84, .52, .82, BossArt.Anim.POWER);
@@ -41,7 +45,7 @@ final class FighterBoss extends ArenaBoss {
                 if (window(2, .36)) slash(player, world);
             }
             case CHARGE -> {
-                move(aimDx * chargeSpeed * dt, aimDy * chargeSpeed * dt, world);
+                if (!chargeStopped) chargeStopped = !chargeStraight(chargeSpeed * dt, world);
                 if (Math.hypot(player.x - x, player.y - y) <= CHARGE_RADIUS
                         && clearLine(x, y, player.x, player.y, world) && window(2, 0)) {
                     player.damage(attackDamage(2), x, y);
@@ -68,7 +72,10 @@ final class FighterBoss extends ArenaBoss {
     }
 
     private void chargeEmber(World world) {
-        if (burning()) groundHazard(x, y, .5, 29, 1, BossArt.SLASH, false, world);
+        if (burning() && (Double.isNaN(emberX) || Math.hypot(x-emberX,y-emberY)>38)) {
+            groundHazard(x, y, .5, 29, 1, BossArt.SLASH, false, world);
+            emberX=x;emberY=y;
+        }
         Fx.burst(x, y - 10, accent(), 12, 75, .35, -15, 2);
     }
 

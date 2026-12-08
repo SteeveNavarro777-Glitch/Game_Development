@@ -11,7 +11,8 @@ import java.util.Set;
 
 /** A small prerequisite graph; three independent villain defeats unlock the final forest objective. */
 public final class QuestLog {
-    public static final String[] BOSSES = {"tank", "mage", "fighter"};
+    public static final String[] BOSSES = java.util.Arrays.stream(BossIdentity.values())
+            .map(boss -> boss.questId).toArray(String[]::new);
     // [SECTION: DSA - DIRECTED PREREQUISITE GRAPH] Each quest stores its incoming requirements.
     private static final class Quest {
         final String label;
@@ -30,11 +31,11 @@ public final class QuestLog {
 
     // [BLOCK: FUNCTION] QuestLog.QuestLog - Initialize QuestLog state.
     public QuestLog() {
-        quests.put("tank", new Quest("Defeat Tank in Clearing 1"));
-        quests.put("mage", new Quest("Defeat Mage in Clearing 2"));
-        quests.put("fighter", new Quest("Defeat Fighter in Clearing 3"));
+        for (BossIdentity boss : BossIdentity.values()) {
+            quests.put(boss.questId, new Quest("Defeat " + boss.name() + " in Clearing " + (boss.ordinal() + 1)));
+        }
         quests.put("forest", new Quest("Protect the forest", BOSSES));
-        record("Find and defeat Tank, Mage and Fighter in the three forest clearings.");
+        record("Find BUGTA, BAYLAN and BAGANI in the three forest clearings.");
     }
     // [BLOCK: DSA: PREREQUISITE GRAPH] QuestLog.ready - Check that every required quest is complete before unlocking a quest.
     public boolean ready(String id) {
@@ -63,4 +64,18 @@ public final class QuestLog {
     }
     // [BLOCK: OOP: ENCAPSULATION] QuestLog.history - Return a copy of journal entries without exposing its deque.
     public List<String> history() { return new ArrayList<>(journal); }
+
+    int completionMask(){
+        int mask=0,index=0;
+        for(String id:quests.keySet()){if(done(id))mask|=1<<index;index++;}
+        return mask;
+    }
+
+    void restore(int mask,List<String> entries){
+        complete.clear();
+        int index=0;
+        for(String id:quests.keySet()){if((mask&(1<<index))!=0)finish(id);index++;}
+        journal.clear();
+        journal.addAll(entries);
+    }
 }

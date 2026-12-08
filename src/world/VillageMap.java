@@ -30,7 +30,9 @@ final class VillageMap {
         try{
             for(int r=0;r<world.rows;r++)for(int c=0;c<world.cols;c++){
                 int left=cacheX(c*World.T),top=cacheY(r*World.T),right=cacheX((c+1)*World.T),bottom=cacheY((r+1)*World.T);
-                int kind=world.tile[r][c];g.setColor(GROUND[kind]);g.fillRect(left,top,right-left,bottom-top);
+                int kind=world.tile[r][c];ArenaBiome biome=world.forest.biomeAt(c,r);
+                g.setColor(biome!=null&&(kind==World.GRASS||kind==World.DIRT)?biome.mapColor:GROUND[kind]);
+                g.fillRect(left,top,right-left,bottom-top);
                 if(kind==World.WATER||kind==World.CULVERT){
                     g.setColor(new Color(0x82AFAB));
                     if(r>0&&world.tile[r-1][c]!=World.WATER)g.drawLine(left,top,right-1,top);
@@ -67,6 +69,9 @@ final class VillageMap {
     private int cacheY(double y){return (int)Math.round(y/(world.rows*World.T)*192);}
     // [BLOCK: FUNCTION] VillageMap.draw - Render draw using the current graphics state.
     void draw(Graphics2D target,Player player,QuestLog quests,int x,int y,int width,int height,double alpha,boolean labels){
+        draw(target,player,quests,x,y,width,height,alpha,labels,null);
+    }
+    void draw(Graphics2D target,Player player,QuestLog quests,int x,int y,int width,int height,double alpha,boolean labels,Palisade.Gate alarm){
         if(width<=0||height<=0)return;
         Graphics2D g=(Graphics2D)target.create();
         try{
@@ -76,11 +81,12 @@ final class VillageMap {
             g.drawImage(terrain,x,y,width,height,null);
             boolean large=width>=256;g.setFont(LABEL_FONT);
             for(ForestRegion.Arena arena:world.forest.arenas()){
-                String id=QuestLog.BOSSES[arena.id()-1];
+                BossIdentity boss=BossIdentity.inClearing(arena.id());
                 int ax=x+(int)Math.round((arena.c()+.5)/world.cols*width),ay=y+(int)Math.round((arena.r()+.5)/world.rows*height);
                 g.setColor(INK);g.fillOval(ax-3,ay-3,7,7);
-                g.setColor(new Color(quests.done(id)?0x8DC779:0xDF7965));g.fillOval(ax-2,ay-2,5,5);
-                if(labels&&large)label(g,arena.id()+" "+id.toUpperCase(java.util.Locale.ROOT)+(quests.done(id)?" [X]":""),ax,ay,x,y,width,height);
+                boolean defeated=quests.done(boss.questId);
+                g.setColor(new Color(defeated?0x8DC779:0xDF7965));g.fillOval(ax-2,ay-2,5,5);
+                if(labels&&large)label(g,arena.id()+" "+boss.name()+(defeated?" [X]":""),ax,ay,x,y,width,height);
             }
             if(labels&&large){
                 label(g,"MOUNTAIN",x+(int)Math.round(176.5/world.cols*width),y+(int)Math.round(51.0/world.rows*height),x,y,width,height);
@@ -96,6 +102,11 @@ final class VillageMap {
                 g.setColor(new Color(gate.open()?0x8DAF71:0xD2A05C));
                 if(horizontal){g.fillRect(gx-span,gy-1,span*2+1,3);if(gate.open()){g.setColor(GROUND[1]);g.fillRect(gx,gy-1,1,3);}}
                 else{g.fillRect(gx-1,gy-span,3,span*2+1);if(gate.open()){g.setColor(GROUND[1]);g.fillRect(gx-1,gy,3,1);}}
+                if(gate==alarm){
+                    int radius=large?8:4;
+                    g.setColor(new Color(0xFFAB7C));g.drawOval(gx-radius,gy-radius,radius*2,radius*2);
+                    g.setColor(new Color(0xF56752));g.fillRect(gx-1,gy-1,3,3);
+                }
                 if(labels&&large){
                     String text=gate.side.name().substring(0,1)+" GATE";int tw=g.getFontMetrics().stringWidth(text);
                     int tx=Math.max(x+2,Math.min(x+width-tw-2,gx-tw/2));int ty=Math.max(y+10,Math.min(y+height-3,gy+(gate.side==Palisade.Side.NORTH?13:-7)));
@@ -111,6 +122,13 @@ final class VillageMap {
             g.setColor(GREEN);g.fillPolygon(arrow);g.setStroke(THIN);g.setColor(LIGHT);
             g.drawLine(0,large?-4:-2,0,0);
         }finally{g.dispose();}
+    }
+    // [BLOCK: OPTIONAL MAP TARGET] A small hollow gold marker keeps the terrain and player arrow visible.
+    void drawQuestPin(Graphics2D g,int x,int y,int width,int height,double worldX,double worldY){
+        int px=x+(int)Math.round(worldX/(world.cols*World.T)*width);
+        int py=y+(int)Math.round(worldY/(world.rows*World.T)*height);
+        g.setColor(INK);g.drawPolygon(new int[]{px,px+6,px,px-6},new int[]{py-6,py,py+6,py},4);
+        g.setColor(new Color(0xFFD281));g.drawPolygon(new int[]{px,px+5,px,px-5},new int[]{py-5,py,py+5,py},4);
     }
     // [BLOCK: MAP WAYFINDING] VillageMap.label - Keep remote clearing and mountain labels inside the full-map viewport.
     private void label(Graphics2D g,String text,int sx,int sy,int x,int y,int width,int height){

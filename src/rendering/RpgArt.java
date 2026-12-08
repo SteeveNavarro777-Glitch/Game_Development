@@ -28,17 +28,20 @@ final class RpgArt {
             BufferedImage[][] t=new BufferedImage[4][4],n=new BufferedImage[6][8];
             Npc.Sprites[] sprites=new Npc.Sprites[6];
             for(int i=0;i<4;i++)h[i]=read("house_"+i+".png",224,192,true);
+            boolean[] customHouse=new boolean[8];
             for(int i=4;i<8;i++){
                 String path="art/local-village/house_"+i+".png";
-                h[i]=new File(path).isFile()?readPath(path,224,192,true):fullSizeHouse(h[i-4]);
+                customHouse[i]=new File(path).isFile();
+                h[i]=customHouse[i]?readPath(path,224,192,true):fullSizeHouse(h[i-4]);
             }
+            for(int i=0;i<h.length;i++)VillageArt.doors[i]=new HouseDoorArt(h[i],i,customHouse[i]);
             for(int i=0;i<6;i++)f[i]=read("foliage_"+i+".png",160,160,true);
             for(int i=0;i<12;i++)if(i!=4)p[i]=read("prop_"+i+".png",160,144,true);
             for(int r=0;r<4;r++)for(int c=0;c<4;c++)t[r][c]=read("terrain_"+r+"_"+c+".png",32,32,false);
-            for(int r=0;r<6;r++){
-                for(int c=0;c<8;c++)n[r][c]=read("npc_"+r+"_"+c+".png",112,64,true);
-                sprites[r]=new CachedNpc(n[r]);
-            }
+            for(int r=0;r<n.length;r++)for(int c=0;c<n[r].length;c++)
+                n[r][c]=read("npc_"+r+"_"+c+".png",112,64,true);
+            BufferedImage[] portraits=DialoguePortraits.load(n);
+            for(int r=0;r<n.length;r++)sprites[r]=new CachedNpc(n[r],portraits[r]);
             if(VillageArt.houses.length!=8)throw new IOException("Eight house cache slots required");
             TreeGround[] roots=new TreeGround[4];
             for(int i=0;i<roots.length;i++)roots[i]=measureRoots(f[i]);
@@ -124,8 +127,13 @@ final class RpgArt {
     static BufferedImage npcFrame(int role,int frame){return npcs[role][frame];}
     private static final class CachedNpc implements Npc.Sprites{
         private final BufferedImage[] frames,left;
+        private final BufferedImage portrait;
         // [BLOCK: FUNCTION] RpgArt.CachedNpc - Initialize CachedNpc state.
-        CachedNpc(BufferedImage[] frames){this.frames=frames.clone();left=new BufferedImage[]{Assets.flip(frames[4]),Assets.flip(frames[5])};}
+        CachedNpc(BufferedImage[] frames,BufferedImage portrait){
+            this.frames=frames.clone();this.portrait=portrait;
+            left=new BufferedImage[]{Assets.flip(frames[4]),Assets.flip(frames[5])};
+        }
+        public BufferedImage portrait(){return portrait;}
         // [BLOCK: FUNCTION] RpgArt.frame - Handle frame for RpgArt.
         public BufferedImage frame(Player.Dir dir,Npc.Action action,double time){
             int phase=Double.isFinite(time)&&time>0?(int)((long)Math.floor(time*(action==Npc.Action.WORK?3:6))&1):0;

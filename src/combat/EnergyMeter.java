@@ -11,6 +11,10 @@ final class EnergyMeter {
     double value() { return value; }
     // [BLOCK: FUNCTION] EnergyMeter.exhausted - Handle exhausted for EnergyMeter.
     boolean exhausted() { return exhausted; }
+    double recoveryDelay(){return recoveryDelay;}
+    void restoreProgress(double amount,boolean depleted,double delay){
+        value=amount;exhausted=depleted;recoveryDelay=delay;
+    }
     // [BLOCK: FUNCTION] EnergyMeter.canSprint - Handle can sprint for EnergyMeter.
     boolean canSprint() { return !exhausted && value > 1e-9; }
     // [BLOCK: OOP: ENCAPSULATION] EnergyMeter.spend - Spend energy only when the requested amount is valid and available.

@@ -31,7 +31,6 @@ final class SmithShop {
         new Rectangle(52, 181, 180, 76), new Rectangle(248, 181, 180, 76)
     };
 
-    private final SmithShopArt art = new SmithShopArt();
     private boolean open;
     private int selected;
     private String message = "Select an upgrade";
@@ -139,7 +138,7 @@ final class SmithShop {
         g.setStroke(new BasicStroke(index == selected ? 3 : 1));
         g.drawRoundRect(card.x, card.y, card.width, card.height, 8, 8);
 
-        BufferedImage icon = art.icon(offer.gear, offer.level);
+        BufferedImage icon = EquipmentArt.icon(offer.gear, offer.level);
         g.drawImage(icon, card.x + 6, card.y + 9, null);
         g.setFont(new Font(Font.MONOSPACED, Font.BOLD, 11));
         g.setColor(offer.level == EquipmentLoadout.Level.LEGENDARY

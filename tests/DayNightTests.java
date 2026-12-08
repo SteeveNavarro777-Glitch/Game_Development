@@ -104,7 +104,7 @@ public final class DayNightTests {
     // [BLOCK: NIGHT SPAWNS] DayNightTests.spawns - Verify freshly populated and replenished outdoor enemies inherit the current phase once.
     private static void spawns(World world){
         phase(world,true);ForestEncounters encounters=new ForestEncounters(world,7);List<Enemy> enemies=new ArrayList<>();encounters.populate(enemies);
-        check(enemies.size()==encounters.capacity()+3&&enemies.stream().allMatch(Enemy::nightEmpowered),"A night spawn has one unpowered frame");
+        check(enemies.size()==encounters.initialPopulation()&&enemies.stream().allMatch(Enemy::nightEmpowered),"A night spawn has one unpowered frame");
         Enemy ambient=enemies.stream().filter(e->e instanceof WildBoar).findFirst().orElseThrow();ambient.damage(100,0,0);enemies.remove(ambient);Fx.clear();
         Player far=ForestRevisionTests.observer(world,encounters.herds());encounters.update(25,far,enemies);
         check(enemies.stream().filter(e->e instanceof WildBoar&&e.alive()).count()==encounters.capacity()&&enemies.stream().allMatch(Enemy::nightEmpowered),"Night ambient replenishment loses the bonus or duplicates slots");
@@ -162,6 +162,7 @@ public final class DayNightTests {
         try{g.setColor(new Color(0x23342E));g.fillRect(0,0,gallery.getWidth(),gallery.getHeight());g.setColor(new Color(0xF2D899));g.drawString("DAY 1 / THREE ACTIVE MINUTES",12,18);g.drawString("NIGHT 1 / STRONGER OUTDOOR ENEMIES",GamePanel.W+12,18);g.drawImage(day,0,28,null);g.drawImage(night,GamePanel.W,28,null);}finally{g.dispose();}
         ImageIO.write(gallery,"png",new File("build/preview-day-night.png"));
         ArenaBoss boss=(ArenaBoss)enemies.stream().filter(e->e instanceof TankBoss).findFirst().orElseThrow();actor.x=actor.px=boss.x+80;actor.y=actor.py=boss.y+45;actor.invincible=1000;
+        panel.update(DT);ArenaBossTests.dismissDialogue(panel);
         for(int i=0;i<250&&boss.state()!=ArenaBoss.State.WINDUP;i++){Fx.clear();panel.update(DT);}actor.invincible=0;
         camera(panel,boss.x-240,boss.y-205);check(boss.nightEmpowered()&&boss.engaged(),"Night boss preview is not an actual empowered encounter");
         ImageIO.write(render(panel),"png",new File("build/preview-night-boss.png"));

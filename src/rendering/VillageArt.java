@@ -9,6 +9,7 @@ import java.io.IOException;
 /** Current village bridge art and the eight shared house cache slots. */
 final class VillageArt {
     static final BufferedImage[] houses=new BufferedImage[8];
+    static final HouseDoorArt[] doors=new HouseDoorArt[8];
     static BufferedImage bridge;
     // [BLOCK: FUNCTION] VillageArt.VillageArt - Prevent instances of this static helper class.
     private VillageArt(){}

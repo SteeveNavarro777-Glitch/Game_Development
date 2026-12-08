@@ -2,7 +2,7 @@
 
 A single-player Java Swing action adventure for a combined Data Structures and Algorithms / Object Oriented Programming project.
 
-Agyu protects a village by exploring the outer forest and defeating Tank, Mage and Fighter in their three clearings. Random boar herds, rare night wolves and hostile night-only Sigbin encounters populate the woodland. This is an original fictional story featuring your character.
+Agyu protects a village by exploring the outer forest and facing Bugta, Baylan, and Bagani in their three clearings. Random boar herds, rare night wolves and hostile night-only Sigbin encounters populate the woodland. This is an original fictional story featuring your character.
 
 ## Run
 
@@ -39,25 +39,32 @@ Agyu keeps one body size across equipped items, guarded walking and dash afterim
 | Left mouse / J | Use selected item: spear combo, held shield defense or potion |
 | 1-9 / mouse wheel / click slot | Select equipment, potion or empty hotbar slot |
 | Drag between hotbar slots | Rearrange items without consuming or duplicating stacks |
-| F | Drink selected potion |
+| F | Drink selected potion or chain shield strikes |
 | Space | Jump (one hop per press) |
 | Hold right mouse | Raise shield; block frontal hits; move slowly |
 | E | Open/close a nearby gate / talk to villagers |
+| Arrows, E / Enter, mouse | In a conversation, select a reply with arrows, confirm with E or Enter, or click a reply. Esc leaves. |
 | H | Consume a health potion to restore 2 missing health |
 | M | Full village and forest map; green arrow marks Agyu; close again to resume |
-| Tab | Objective journal; close again to resume |
+| Tab | Main and side quest journal. Press again to resume. |
 | N | Toggle A* trail to the next objective or closed gate |
 | Esc / P | Pause / resume |
 | F1 | Show algorithm and timing diagnostics |
 | R | Start a fresh journey after defeat or victory |
 
-Select the spear slot, then tap left mouse or J repeatedly to chain six spear moves, ending in a gold Sunbreaker finisher. The next press is buffered; a short pause restarts the chain. See **docs/COMBOS.md** for the moves and previews. Face toward the attacker while holding right mouse. Shielding cancels attacks and prevents running; attacks from the rear still hurt. Keyboard movement determines facing. Space makes a short moving hop. Attacks are ignored in midair; holding right mouse during a jump raises the shield on landing. Jumping preserves terrain collision and does not grant invulnerability. Clicking the game gives it keyboard focus.
+Select the spear slot, then tap left mouse or J to chain moves. The Basic spear has six moves, the Rare spear has a fast four-move chain with a double thrust, and the Legendary spear has a heavier four-move chain ending in Solar Break. Select your shield and tap F twice to chain two shield strikes. The next press is buffered; a short pause restarts the chain. See **docs/COMBOS.md** for the moves and previews. Face toward the attacker while holding right mouse. Shielding cancels attacks and prevents running; attacks from the rear still hurt. Keyboard movement determines facing. Space makes a short moving hop. Attacks are ignored in midair; holding right mouse during a jump raises the shield on landing. Jumping preserves terrain collision and does not grant invulnerability. Clicking the game gives it keyboard focus.
 
 Health is green, energy is orange, and blue potion shield appears below energy. All three bars have no numeric text inside. The energy bar holds 100 points: sprinting uses 25 per second, and each lightning dash costs 25. Energy recovers at 22 per second after 0.8 seconds without spending it. Empty energy forces walking until 20 energy returns. Sprinting in place does not spend energy. Dashes travel up to 115 art pixels over 0.16 seconds, have a 0.55-second cooldown, and briefly evade damage during the burst. Terrain stops the dash. Dash cancels a spear combo, cannot begin in midair or while shielding, and takes priority over simultaneous attack/jump inputs. New attacks/jumps during a dash are ignored; held shield raises afterward.
 
 The bottom hotbar has nine slots. Spear, shield, green health potion, orange energy potion and blue shield potion start in slots 1-5; slots 6-9 are empty. Right-click guards with the currently equipped shield regardless of selection. Slot clicks select; world clicks use the selected item. Agyu visibly holds the selected spear or shield tier and raises, tilts and lowers potions when drinking. He can walk slowly during the action. Guarding, damage, another selection, jumping or dashing can interrupt it. H selects the green potion in its current slot. Side guards point the equipped spear toward the enemy. See [potions and hotbar](docs/POTIONS.md) for resource and inventory rules.
 
 Focus loss pauses the game and clears held keys and mouse buttons. The map and journal also pause combat.
+
+## Village conversations and side quests
+
+Press **E** near a villager to open a portrait conversation. Use **Side Quest** to see the task and its coin and potion reward. Choose **Accept Quest** to track it or **Maybe Later** to leave the offer open. Return to the giver and choose **Claim Reward** once the task is ready. **Trade** in the smith's conversation opens the upgrade shop.
+
+The elder offers **Safe Roads**, the smith offers **Cord for the Forge**, and the fisher offers **Along the River**. Check **Tab** for progress and **M** for marked destinations. The main quest can be completed independently.
 
 ## Village map
 
@@ -78,11 +85,11 @@ The clock pauses on the title, map, journal, pause, focus loss, hit-stop and end
 
 ## How to finish
 
-1. Press E at a village gate to enter the forest. Use M to find Tank, Mage and Fighter, or N for a route to the nearest undefeated villain.
-2. Defeat the three villains in any order. Each gives two health potions, one energy potion and one shield potion once; every second ordinary enemy defeat gives one health potion. Every fourth ordinary defeat also gives energy or shield supplies alternately.
-3. Defeating the final villain completes the journey automatically once Agyu is grounded and has finished any dash.
+1. Press E at a village gate to enter the forest. Use M to find Bugta, Baylan, and Bagani, or N to follow the route to the nearest objective. Approach the shrine to challenge its boss. Each boss can summon a minion at half health.
+2. Defeat the three bosses in any order. Their first clears each award two health potions, one energy potion, and one shield potion. Press E at the central shrine after a boss falls to recall it for a rematch.
+3. Finish or skip the last conversation after the final fight. The journey completes once Agyu is grounded and has finished any dash. Press Enter on the victory screen to continue exploring.
 
-Every defeated enemy drops collectible coins. Press E beside the Village Smith to open his shop: the spear and shield each progress **Basic → Rare → Legendary**, and Legendary is locked until its Rare version is forged. Rare and Legendary spears add +1 and +2 damage to every hit. Shield upgrades widen the guarded arc and increase braced walking speed. Use 1-4 or the mouse to select an offer, Enter/click to buy, and E/Esc to close the shop. Buying unlocks the item in Agyu's inventory; press I, select the spear or shield, choose its Basic/Rare/Legendary tier, then equip it to a hotbar slot. The held model changes immediately. Rare attacks/guards use the supplied blue effect sequence, while Legendary gear uses its supplied orange sequence.
+Every defeated enemy drops collectible coins. Press E beside the Village Smith and choose Trade. The spear and shield each progress **Basic → Rare → Legendary**, and Legendary is locked until its Rare version is forged. Rare and Legendary spears add +1 and +2 damage to every hit. Shield upgrades widen the guarded arc and increase braced walking speed. Use 1-4 or the mouse to select an offer, Enter/click to buy, and E/Esc to close the shop. Buying unlocks the item in Agyu's inventory; press I, select the spear or shield, choose its Basic/Rare/Legendary tier, then equip it to a hotbar slot. The held model changes immediately. Each tier has its own combat timings and effects. Rare gear uses blue-white lightning. Legendary gear uses red-orange flames and embers.
 
 Use shield, jump, dash and spear combos during encounters. Potions are consumed only when their resource is missing. Green restores 2 health, orange restores up to 60 energy, and blue provides 3 damage-absorption points. Drinking takes 0.84 active seconds, with recovery and consumption at the 0.44-second sip. Interrupting before the sip spends nothing. The map and journal pause simulation. R starts a fresh journey after defeat or victory, including a new boar distribution.
 

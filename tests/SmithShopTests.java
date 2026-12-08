@@ -26,41 +26,43 @@ final class SmithShopTests {
         check(gear.spearDamage(1)==1,"Basic spear damage changed");
         check(gear.guardThreshold()==.5&&gear.guardMoveMultiplier()==.4,"Basic shield tuning changed");
 
+        int startingCoins=player.coins();
         player.addCoins(105);
         SmithShop shop=new SmithShop();shop.open();
-        shop.select(1);check(!shop.purchase(player)&&player.coins()==105,"Locked Legendary spear charged coins");
-        shop.select(0);check(shop.purchase(player)&&player.coins()==85,"Rare spear purchase failed");
+        shop.select(1);check(!shop.purchase(player)&&player.coins()==startingCoins+105,"Locked Legendary spear charged coins");
+        shop.select(0);check(shop.purchase(player)&&player.coins()==startingCoins+85,"Rare spear purchase failed");
         check(gear.owns(EquipmentLoadout.Gear.SPEAR,EquipmentLoadout.Level.RARE)&&gear.level(EquipmentLoadout.Gear.SPEAR)==EquipmentLoadout.Level.BASIC,
                 "Rare spear purchase auto-equipped instead of entering inventory");
         check(gear.spearDamage(1)==1,"Unequipped Rare spear changed damage");
         check(shop.message().contains("INVENTORY")&&player.itemMessage().toLowerCase().contains("inventory"),"Purchase omitted inventory equip guidance");
-        shop.select(1);check(shop.purchase(player)&&player.coins()==50,"Legendary spear purchase failed");
+        shop.select(1);check(shop.purchase(player)&&player.coins()==startingCoins+50,"Legendary spear purchase failed");
         check(gear.ownedLevel(EquipmentLoadout.Gear.SPEAR)==EquipmentLoadout.Level.LEGENDARY&&gear.level(EquipmentLoadout.Gear.SPEAR)==EquipmentLoadout.Level.BASIC,
                 "Legendary spear purchase auto-equipped");
         check(player.equipGear(0,Inventory.Item.SPEAR,EquipmentLoadout.Level.RARE)&&gear.spearDamage(1)==2,"Owned Rare spear did not equip from inventory");
         check(player.equipGear(0,Inventory.Item.SPEAR,EquipmentLoadout.Level.LEGENDARY)&&gear.spearDamage(1)==3,"Owned Legendary spear did not equip from inventory");
         check(player.inventory().count(Inventory.Item.SPEAR)==1,"Equipping a spear tier duplicated the base inventory item");
-        shop.select(2);check(shop.purchase(player)&&player.coins()==32,"Rare shield purchase failed");
+        shop.select(2);check(shop.purchase(player)&&player.coins()==startingCoins+32,"Rare shield purchase failed");
         check(gear.guardThreshold()==.5&&gear.guardMoveMultiplier()==.4,"Unequipped Rare shield changed guard tuning");
         check(player.equipGear(1,Inventory.Item.SHIELD,EquipmentLoadout.Level.RARE)&&gear.guardThreshold()==0&&gear.guardMoveMultiplier()==.5,
                 "Owned Rare shield did not equip from inventory");
-        shop.select(3);check(shop.purchase(player)&&player.coins()==0,"Legendary shield purchase failed");
+        shop.select(3);check(shop.purchase(player)&&player.coins()==startingCoins,"Legendary shield purchase failed");
         check(gear.guardThreshold()==0&&gear.level(EquipmentLoadout.Gear.SHIELD)==EquipmentLoadout.Level.RARE,"Legendary shield purchase auto-equipped");
         check(player.equipGear(1,Inventory.Item.SHIELD,EquipmentLoadout.Level.LEGENDARY)&&gear.guardThreshold()==-.5&&gear.guardMoveMultiplier()==.6,
                 "Owned Legendary shield did not equip from inventory");
         check(player.inventory().count(Inventory.Item.SHIELD)==1,"Equipping a shield tier duplicated the base inventory item");
-        check(!shop.purchase(player)&&player.coins()==0,"Owned upgrade charged twice");
+        check(!shop.purchase(player)&&player.coins()==startingCoins,"Owned upgrade charged twice");
         check(ShieldGuard.faces(Player.Dir.RIGHT,-4,9,gear.guardThreshold()),"Legendary shield did not protect its wider rear-side arc");
         check(!ShieldGuard.faces(Player.Dir.RIGHT,-10,0),"Basic shield unexpectedly protects directly behind");
         check(shop.cardAt(new Point(60,100))==0&&shop.cardAt(new Point(10,10))==-1,"Shop card hit testing failed");
 
         Player collector=new Player(100,100);List<CoinDrop> drops=CoinDrop.scatter(100,100,13);
+        int pickupBalance=collector.coins();
         int total=0;for(CoinDrop drop:drops)total+=drop.value();
         check(total==13&&drops.size()<=5,"Coin reward partition changed its value or bound");
         for(int tick=0;tick<180;tick++)for(CoinDrop drop:drops)drop.update(1.0/60,collector);
-        check(collector.coins()==13,"Coin bundles did not credit the wallet exactly once");
+        check(collector.coins()==pickupBalance+13,"Coin bundles did not credit the wallet exactly once");
         for(CoinDrop drop:drops)drop.update(1,collector);
-        check(collector.coins()==13,"Collected coins credited twice");
+        check(collector.coins()==pickupBalance+13,"Collected coins credited twice");
 
         SmithShopArt art=new SmithShopArt();
         for(EquipmentLoadout.Gear item:EquipmentLoadout.Gear.values())for(EquipmentLoadout.Level level:new EquipmentLoadout.Level[]{EquipmentLoadout.Level.RARE,EquipmentLoadout.Level.LEGENDARY}){
@@ -72,15 +74,20 @@ final class SmithShopTests {
         }
         check(EquipmentArt.spear(EquipmentLoadout.Level.RARE).getHeight()>=50&&
                 EquipmentArt.spear(EquipmentLoadout.Level.LEGENDARY).getHeight()>=50,"Purchased spear art was not prepared for Agyu");
-        check(EquipmentArt.shield(EquipmentLoadout.Level.RARE).getHeight()>=25&&
-                EquipmentArt.shield(EquipmentLoadout.Level.LEGENDARY).getHeight()>=25,"Purchased shield art was not prepared for Agyu");
 
         EquipmentLoadout.Level legendary=EquipmentLoadout.Level.LEGENDARY;
         for(Player.Dir dir:Player.Dir.values()){
             BufferedImage idle=HeldItemArt.frame(Inventory.Item.SPEAR,dir,0);
             BufferedImage guard=HeldItemArt.guardFrame(Inventory.Item.SHIELD,dir,0,false);
-            checkReplacedSpear(idle,EquipmentArt.carried(idle,dir,legendary,legendary,false),dir+" carry");
-            checkReplacedSpear(guard,EquipmentArt.carried(guard,dir,legendary,legendary,true),dir+" guard");
+            checkReplacedSpear(idle,GearPoseArt.carried(idle,legendary,legendary),dir+" carry");
+            checkReplacedSpear(guard,GearPoseArt.carried(guard,legendary,legendary),dir+" guard");
+            checkGearFrame(guard,dir+" guard");
+            for(int phase=0;phase<HeldItemArt.POSES;phase++){
+                checkGearFrame(HeldItemArt.frame(Inventory.Item.SPEAR,dir,phase),dir+" idle "+phase);
+                checkGearFrame(HeldItemArt.walkFrame(Inventory.Item.SPEAR,dir,phase),dir+" walk "+phase);
+                checkGearFrame(HeldItemArt.runFrame(Inventory.Item.SPEAR,dir,phase),dir+" run "+phase);
+                checkGearFrame(HeldItemArt.frame(Inventory.Item.SHIELD_POTION,dir,phase),dir+" potion "+phase);
+            }
         }
 
         BufferedImage effectPreview=new BufferedImage(800,260,BufferedImage.TYPE_INT_RGB);Graphics2D effectGraphics=effectPreview.createGraphics();
@@ -177,6 +184,29 @@ final class SmithShopTests {
     }
 
     private static void check(boolean condition,String message){checks++;if(!condition)throw new AssertionError(message);}
+
+    // [BLOCK: GEAR FRAMES] Mix tiers independently and keep the foot anchor and authored clothes.
+    private static void checkGearFrame(BufferedImage original,String label){
+        EquipmentLoadout.Level basic=EquipmentLoadout.Level.BASIC,rare=EquipmentLoadout.Level.RARE,
+                legendary=EquipmentLoadout.Level.LEGENDARY;
+        BufferedImage carry=GearPoseArt.carried(original,legendary,rare);
+        BufferedImage shield=GearPoseArt.carried(original,basic,rare);
+        check(carry==GearPoseArt.carried(original,legendary,rare)&&carry!=shield,"Combined gear cache was bypassed: "+label);
+        int changed=0,clothes=0,preserved=0;
+        for(int y=60;y<85;y++)for(int x=45;x<=84;x++){
+            int from=original.getRGB(x,y),to=carry.getRGB(x,y);
+            if(from!=shield.getRGB(x,y))changed++;
+            int red=(from>>16)&255,green=(from>>8)&255;
+            if((from>>>24)>224&&red>=165&&green*2<red){
+                clothes++;
+                if(from==to)preserved++;
+            }
+        }
+        check(changed>3,"Upgraded shield is missing from "+label);
+        check(clothes>0&&preserved*100>=clothes*97,"Gear changed Agyu's clothing in "+label);
+        for(int y=84;y<=92;y++)for(int x=57;x<=69;x++)
+            check(original.getRGB(x,y)==carry.getRGB(x,y),"Gear changed planted boots in "+label);
+    }
 
     // Count native blue pixels that would reveal the starter spear under a golden replacement.
     private static void checkReplacedSpear(BufferedImage original,BufferedImage upgraded,String pose){

@@ -24,6 +24,7 @@ final class DayNightCycle {
     long number(){return phaseIndex/2+1;}
     // [BLOCK: ENCAPSULATION] DayNightCycle.phaseSeconds - Read active seconds elapsed in the current three-minute phase.
     double phaseSeconds(){return seconds;}
+    double elapsed(){return phaseIndex*PHASE_SECONDS+seconds;}
     // [BLOCK: COUNTDOWN] DayNightCycle.remainingSeconds - Round the remaining phase duration for a stable whole-second HUD.
     int remainingSeconds(){return Math.max(1,(int)Math.ceil(PHASE_SECONDS-seconds-EPSILON));}
     // [BLOCK: CLOCK LABEL] DayNightCycle.label - Provide the numbered phase without exposing writable clock state.

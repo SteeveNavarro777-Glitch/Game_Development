@@ -6,6 +6,9 @@ import java.awt.image.BufferedImage;
 import java.io.File;
 import java.io.IOException;
 import java.lang.reflect.Field;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.List;
 import javax.imageio.ImageIO;
 
 final class TitleMenuTests {
@@ -46,17 +49,105 @@ final class TitleMenuTests {
         panel.update(TitleMenu.LOADING_SECONDS);
         check(read(panel,"mode")==GamePanel.Mode.PLAYING,"Mouse New Game did not reach gameplay");
         Player player=(Player)read(panel,"player");
+        int startingCoins=player.coins();
         player.addCoins(42);
         tap(panel,KeyEvent.VK_ESCAPE);tap(panel,KeyEvent.VK_T);
         check(read(panel,"mode")==GamePanel.Mode.TITLE,"Pause to title did not return to the menu");
         tap(panel,KeyEvent.VK_ENTER);panel.update(TitleMenu.LOADING_SECONDS);
-        check(read(panel,"mode")==GamePanel.Mode.PLAYING&&read(panel,"player")==player&&player.coins()==42,
+        check(read(panel,"mode")==GamePanel.Mode.PLAYING&&read(panel,"player")==player&&player.coins()==startingCoins+42,
                 "Continue replaced the current adventure");
         tap(panel,KeyEvent.VK_ESCAPE);tap(panel,KeyEvent.VK_T);
         click(panel,300,143);panel.update(TitleMenu.LOADING_SECONDS);
-        check(read(panel,"mode")==GamePanel.Mode.PLAYING&&read(panel,"player")!=player&&((Player)read(panel,"player")).coins()==0,
+        check(read(panel,"mode")==GamePanel.Mode.PLAYING&&read(panel,"player")!=player&&((Player)read(panel,"player")).coins()==startingCoins,
                 "New Game resumed the previous adventure");
+        pauseAndSave();
         return checks;
+    }
+
+    @SuppressWarnings("unchecked")
+    private static void pauseAndSave()throws Exception{
+        Path save=Files.createTempFile(Path.of("build"),"pause-test-",".save");
+        try{
+            Files.delete(save);
+            GamePanel panel=new GamePanel(null,save);
+            panel.setSize(GamePanel.W,GamePanel.H);
+            startGame(panel);
+            Player player=(Player)read(panel,"player");
+            World world=(World)read(panel,"world");
+            QuestLog quests=(QuestLog)read(panel,"quests");
+            SideQuests tasks=(SideQuests)read(panel,"sideQuests");
+            ForestEncounters forest=(ForestEncounters)read(panel,"forestEncounters");
+            List<Enemy> enemies=(List<Enemy>)read(panel,"enemies");
+            List<CoinDrop> drops=(List<CoinDrop>)read(panel,"coinDrops");
+            player.addCoins(42);
+            player.damage(2,player.x-30,player.y);
+            Fx.clear();
+            player.buyUpgrade(EquipmentLoadout.Gear.SHIELD,EquipmentLoadout.Level.RARE,20);
+            player.equipGear(8,Inventory.Item.SHIELD,EquipmentLoadout.Level.RARE);
+            player.hotbar().select(8);
+            player.inventory().add(Inventory.Item.HEALTH_POTION,5);
+            quests.finish(QuestLog.BOSSES[0]);
+            forest.territories().get(0).restore(new TerritoryEncounter.Checkpoint(0,1),world,enemies);
+            tasks.accept(SideQuests.Task.SAFE_ROADS);
+            tasks.recordDefeat(new WildBoar(player.x+128,player.y+128,-1));
+            world.toggleGate(world.palisade.gates().get(1));
+            world.updateAmbient(201);
+            drops.addAll(CoinDrop.scatter(player.x+50,player.y,11));
+            double clock=world.dayNight.elapsed(),x=player.x,y=player.y;
+            tap(panel,KeyEvent.VK_ESCAPE);
+            previewPanel(panel,"pause");
+            clickPause(panel,2);
+            previewPanel(panel,"pause-options");
+            TitleMenu title=(TitleMenu)read(panel,"titleMenu");
+            boolean music=title.musicEnabled();
+            click(panel,240,150);
+            check(title.musicEnabled()!=music&&read(panel,"mode")==GamePanel.Mode.PAUSED,"Pause Options did not share lobby settings");
+            tap(panel,KeyEvent.VK_ESCAPE);
+            clickPause(panel,1);
+            tap(panel,KeyEvent.VK_ENTER);
+            check(read(panel,"player")==player&&read(panel,"mode")==GamePanel.Mode.PAUSED,"Restart did not offer a safe default");
+            clickPause(panel,3);
+            check(Files.size(save)>0&&read(panel,"mode")==GamePanel.Mode.TITLE,"Save and Quit did not return to the lobby with a checkpoint");
+
+            GamePanel relaunched=new GamePanel(null,save);
+            startGame(relaunched);
+            Player restored=(Player)read(relaunched,"player");
+            World reopened=(World)read(relaunched,"world");
+            check(restored.x==x&&restored.y==y&&restored.health()==player.health()&&restored.coins()==player.coins(),
+                    "Continue did not restore Agyu's position, health and wallet");
+            check(restored.hotbar().selectedIndex()==8&&restored.hotbar().item(8)==Inventory.Item.SHIELD
+                    &&restored.equipment().level(EquipmentLoadout.Gear.SHIELD)==EquipmentLoadout.Level.RARE
+                    &&restored.inventory().count(Inventory.Item.HEALTH_POTION)==8,"Continue dropped equipment or supplies");
+            check(reopened.dayNight.elapsed()==clock&&reopened.palisade.gates().get(1).open(),"Continue lost the clock or gate state");
+            check(((QuestLog)read(relaunched,"quests")).done(QuestLog.BOSSES[0])
+                    &&((List<Enemy>)read(relaunched,"enemies")).stream().filter(ArenaBoss.class::isInstance).count()==2,
+                    "Continue respawned a defeated boss");
+            check(((SideQuests)read(relaunched,"sideQuests")).summary(SideQuests.Task.SAFE_ROADS).endsWith("1/3"),
+                    "Continue lost side quest progress");
+            check(((List<CoinDrop>)read(relaunched,"coinDrops")).stream().mapToInt(CoinDrop::value).sum()==11,
+                    "Continue lost uncollected coins");
+
+            relaunched.setSize(GamePanel.W,GamePanel.H);
+            tap(relaunched,KeyEvent.VK_ESCAPE);
+            clickPause(relaunched,1);
+            tap(relaunched,KeyEvent.VK_LEFT);
+            tap(relaunched,KeyEvent.VK_ENTER);
+            check(read(relaunched,"mode")==GamePanel.Mode.PLAYING&&read(relaunched,"player")!=restored
+                    &&((QuestLog)read(relaunched,"quests")).bossesDefeated()==0,"Confirming Restart did not start a new run");
+            check(JourneySave.read(save).hero().coins()==player.coins(),"Restart changed the last saved checkpoint");
+        }finally{Files.deleteIfExists(save);}
+    }
+
+    private static void clickPause(GamePanel panel,int index){
+        var bounds=PauseMenu.button(index);
+        click(panel,(int)bounds.getCenterX(),(int)bounds.getCenterY());
+    }
+
+    private static void previewPanel(GamePanel panel,String name)throws IOException{
+        BufferedImage frame=new BufferedImage(GamePanel.W,GamePanel.H,BufferedImage.TYPE_INT_RGB);
+        Graphics2D g=frame.createGraphics();
+        try{panel.paint(g);}finally{g.dispose();}
+        check(ImageIO.write(frame,"png",new File("build/preview-"+name+".png")),"Could not export "+name);
     }
 
     static void startGame(GamePanel panel){

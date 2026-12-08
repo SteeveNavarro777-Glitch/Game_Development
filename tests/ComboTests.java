@@ -58,6 +58,7 @@ public final class ComboTests {
         checks=0;
         check(SpearAttack.STAGES==6,"Six distinct combo movements are required");
         chainChecks();
+        equippedCombos();
         cancelChecks();
         damageChecks();
         renderChecks();
@@ -119,6 +120,135 @@ public final class ComboTests {
         check(actor.comboStep()==1,"Timed-out chain resumed a stale stage");
         Fx.clear();
     }
+    // [BLOCK: EQUIPPED COMBOS] Exercise real inputs and swept hits with the bought gear in all four directions.
+    private static void equippedCombos()throws Exception{
+        World world=new World(7);
+        EquipmentLoadout.Level[] tiers=EquipmentLoadout.Level.values();
+        String[][] names={
+            {"CRESCENT CUT","REVERSE FANG","PIERCING LUNGE","RISING TALON","WHIRLWIND","SUNBREAKER"},
+            {"FLASH THRUST","GALE HOOK","TWIN CURRENT","STORM SPIRAL"},
+            {"EMBER CLEAVE","RISING PHOENIX","COMET DRIVE","SOLAR BREAK"}
+        };
+        BufferedImage preview=new BufferedImage(1080,1080,BufferedImage.TYPE_INT_RGB);
+        Graphics2D g=preview.createGraphics();
+        try{
+            g.setColor(new Color(0x203832));g.fillRect(0,0,1080,1080);
+            g.setFont(new Font("Monospaced",Font.PLAIN,13));
+            for(EquipmentLoadout.Level tier:tiers)for(Player.Dir dir:Player.Dir.values()){
+                Player actor=player();KeyHandler keys=new KeyHandler();actor.dir=dir;
+                equip(actor,EquipmentLoadout.Gear.SHIELD,Inventory.Item.SHIELD,tier,1);
+                equip(actor,EquipmentLoadout.Gear.SPEAR,Inventory.Item.SPEAR,tier,0);
+                String[] chain=names[tier.ordinal()];
+                attack(actor,keys,world,false);
+                for(int stage=0;stage<chain.length;stage++){
+                    if(stage>0){attack(actor,keys,world,stage%2==1);waitFor(actor,keys,world,stage+1);}
+                    check(actor.comboName().equals(chain[stage])&&actor.dir==dir,"Equipped spear routed to a different chain");
+                    if(tier==EquipmentLoadout.Level.BASIC)continue;
+
+                    Player posed=new Player(96,109);
+                    equip(posed,EquipmentLoadout.Gear.SHIELD,Inventory.Item.SHIELD,tier,1);
+                    equip(posed,EquipmentLoadout.Gear.SPEAR,Inventory.Item.SPEAR,tier,0);
+                    posed.dir=dir;posed.state=Player.State.ATTACK;
+                    SpearAttack active=spear(posed);
+                    active.begin(stage,tier);
+                    double dx=FORWARD[dir.ordinal()][0],dy=FORWARD[dir.ordinal()][1];
+                    Target front=new Target(posed.x+dx*29,posed.y+dy*29);
+                    Target distant=new Target(posed.x+dx*150,posed.y+dy*150);
+                    List<Enemy> enemies=List.of(front,distant);
+                    active.update(posed,0,active.duration(),enemies);
+                    int strikeDamage=1+tier.ordinal();
+                    int expected=switch(chain[stage]){
+                        case "STORM SPIRAL","COMET DRIVE","SOLAR BREAK"->strikeDamage+1;
+                        case "TWIN CURRENT"->strikeDamage*2;
+                        default->strikeDamage;
+                    };
+                    check(front.health()==100-expected&&distant.health()==100,
+                            "Incorrect contact damage for "+chain[stage]+" "+dir+" (HP "+front.health()+")");
+                    active.update(posed,0,active.duration(),enemies);
+                    check(front.health()==100-expected,"Repeated sample duplicated an equipped strike");
+
+                    int col=stage,row=(tier.ordinal()-1)*4+dir.ordinal();
+                    posed.stateTime=active.activeStart()+(active.activeEnd()-active.activeStart())*.63;
+                    BufferedImage image=render(posed,0,16,192,128,false);
+                    check(hasElementalColor(image,tier),"Elemental trail missing for "+chain[stage]+" "+dir);
+                    g.drawImage(image,col*270+39,row*135+5,null);
+                    g.setColor(new Color(tier==EquipmentLoadout.Level.RARE?0x91DCFA:0xFFD27D));
+                    g.drawString(dir+" / "+chain[stage],col*270+22,row*135+23);
+                    Fx.clear();
+                }
+                attack(actor,keys,world,true);waitFor(actor,keys,world,1);
+                check(actor.comboName().equals(chain[0]),"Equipped chain failed to wrap");
+                actor.equipGear(0,Inventory.Item.SPEAR,EquipmentLoadout.Level.BASIC);
+                attack(actor,keys,world,false);
+                check(actor.comboName().equals("CRESCENT CUT"),"Switching spear tiers kept the old move");
+                checkShieldChain(world,tier,dir);
+                Fx.clear();
+            }
+        }finally{g.dispose();}
+        check(ImageIO.write(preview,"png",new File("build/preview-weapon-combos.png")),"Equipped combo preview missing");
+    }
+
+    private static void checkShieldChain(World world,EquipmentLoadout.Level tier,Player.Dir dir){
+        Player actor=player();
+        equip(actor,EquipmentLoadout.Gear.SHIELD,Inventory.Item.SHIELD,tier,1);
+        actor.dir=dir;
+        KeyHandler keys=new KeyHandler();
+        mouse(keys,MouseEvent.BUTTON3,true);
+        step(actor,keys,world);
+        double dx=FORWARD[dir.ordinal()][0],dy=FORWARD[dir.ordinal()][1];
+        double attackerX=actor.x+dx*25,attackerY=actor.y+dy*25;
+        check(actor.blocksFrom(attackerX,attackerY),"Right click no longer blocks with "+tier);
+        int health=actor.health(),impacts=ComboEffects.impactCount();
+        actor.damage(1,attackerX,attackerY);
+        check(actor.health()==health,"Shield lost health while blocking with "+tier);
+        check(ComboEffects.impactCount()==impacts+(tier==EquipmentLoadout.Level.BASIC?0:1),
+                "Wrong block effect for "+tier);
+        if(tier!=EquipmentLoadout.Level.BASIC){
+            BufferedImage contact=render(actor,(int)actor.x-96,(int)actor.y-93,192,128,true);
+            check(hasElementalColor(contact,tier),"Missing elemental block impact for "+tier+" "+dir);
+        }
+        mouse(keys,MouseEvent.BUTTON3,false);
+        Target front=new Target(actor.x+dx*19,actor.y+dy*19);
+        Target rear=new Target(actor.x-dx*15,actor.y-dy*15);
+        List<Enemy> targets=List.of(front,rear);
+        press(keys,KeyEvent.VK_F);actor.update(DT,keys.poll(),world,targets);release(keys,KeyEvent.VK_F);
+        check(actor.state==Player.State.BASH&&front.health()==100,"Shield first press skipped its windup");
+        press(keys,KeyEvent.VK_F);actor.update(DT,keys.poll(),world,targets);release(keys,KeyEvent.VK_F);
+        for(int tick=0;tick<60&&actor.stateTime>0;tick++)actor.update(DT,keys.poll(),world,targets);
+        int hit=tier==EquipmentLoadout.Level.LEGENDARY?2:1;
+        check(actor.state==Player.State.BASH&&actor.stateTime==0&&front.health()==100-hit,
+                "Shield opener or its buffered follow-up failed");
+        Target finisher=new Target(actor.x+dx*19,actor.y+dy*19);
+        List<Enemy> follow=List.of(finisher,rear);
+        for(int tick=0;tick<80&&actor.state==Player.State.BASH;tick++)actor.update(DT,keys.poll(),world,follow);
+        check(actor.state==Player.State.IDLE&&finisher.health()==99-tier.ordinal()&&rear.health()==100,
+                "Shield finisher hit behind, repeated, or missed its forward target");
+        press(keys,KeyEvent.VK_F);step(actor,keys,world);release(keys,KeyEvent.VK_F);
+        mouse(keys,MouseEvent.BUTTON3,true);
+        step(actor,keys,world);
+        check(actor.state==Player.State.GUARD,"Right click could not cancel a shield strike into defense");
+        mouse(keys,MouseEvent.BUTTON3,false);
+        Fx.clear();
+    }
+
+    private static boolean hasElementalColor(BufferedImage image,EquipmentLoadout.Level tier){
+        int expected=tier==EquipmentLoadout.Level.RARE?0xE2FBFF:0xEF451C;
+        for(int y=0;y<image.getHeight();y++)for(int x=0;x<image.getWidth();x++){
+            int argb=image.getRGB(x,y);
+            if((argb>>>24)>=200&&(argb&0xFFFFFF)==expected)return true;
+        }
+        return false;
+    }
+
+    private static void equip(Player actor,EquipmentLoadout.Gear gear,Inventory.Item item,
+            EquipmentLoadout.Level tier,int slot){
+        for(int upgrade=1;upgrade<=tier.ordinal();upgrade++){
+            actor.addCoins(1);
+            check(actor.buyUpgrade(gear,EquipmentLoadout.Level.values()[upgrade],1),"Tier fixture could not buy gear");
+        }
+        check(actor.equipGear(slot,item,tier),"Tier fixture could not equip bought gear");
+    }
+
     // [BLOCK: TEST HELPER] ComboTests.cancelChecks - Handle cancel checks for ComboTests.
     private static void cancelChecks(){
         World world=new World(7);
@@ -208,11 +338,19 @@ public final class ComboTests {
     // [BLOCK: TEST HELPER] ComboTests.effectsChecks - Handle effects checks for ComboTests.
     private static void effectsChecks()throws Exception{
         Fx.clear();
+        EquipmentLoadout.Level[] tiers=EquipmentLoadout.Level.values();
         for(int i=0;i<500;i++){
             int stage=i%SpearAttack.STAGES;
-            ComboEffects.step(stage,Player.Dir.RIGHT,0,SpearAttack.activeEnd(stage),80,100,120,75,
-                    CombatBody.at(Player.Dir.RIGHT,stage,0).image(),0,0);
-            ComboEffects.hit(stage,120,85);
+            EquipmentLoadout.Level tier=tiers[i/SpearAttack.STAGES%tiers.length];
+            BufferedImage body=CombatBody.at(Player.Dir.RIGHT,stage,0).image();
+            if(tier==EquipmentLoadout.Level.BASIC){
+                ComboEffects.step(stage,Player.Dir.RIGHT,0,SpearAttack.activeEnd(stage),80,100,120,75,body,0,0);
+                ComboEffects.hit(stage,120,85);
+            }else{
+                int color=(tier==EquipmentLoadout.Level.RARE?WeaponEffects.LIGHTNING:WeaponEffects.FIRE).getRGB();
+                ComboEffects.step(stage,Player.Dir.RIGHT,0,SpearAttack.activeEnd(stage),80,100,120,75,body,0,0,color,tier);
+                ComboEffects.hit(stage,120,85,color,tier);
+            }
         }
         check(Fx.list.size()<=Fx.MAX_PARTICLES,"Combo effects exceeded the shared particle cap");
         check(ComboEffects.effectCount()<=ComboEffects.MAX_GHOSTS+ComboEffects.MAX_RINGS+ComboEffects.MAX_IMPACTS,"Combo effects have an unbounded retained list");

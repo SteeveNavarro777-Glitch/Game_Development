@@ -21,6 +21,10 @@ public final class Inventory {
     private final Map<Item, Integer> counts = new HashMap<>();
     // [BLOCK: DSA: HASH MAP] Inventory.count - Read an item quantity with a zero default.
     public int count(Item item) { return counts.getOrDefault(item, 0); }
+    void restoreCount(Item item,int amount){
+        if(amount==0)counts.remove(item);
+        else counts.put(item,amount);
+    }
     // [BLOCK: OOP: ENCAPSULATION / HASH MAP] Inventory.add - Validate a positive amount and prevent integer overflow.
     public void add(Item item, int amount) {
         if (item==null || amount<=0) throw new IllegalArgumentException("Positive item amount required");
