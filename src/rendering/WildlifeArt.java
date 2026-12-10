@@ -2,11 +2,8 @@
  * Course examples: enums, multidimensional arrays and shared resources; docs/CODE_GUIDE.md.
  */
 import java.awt.image.BufferedImage;
-import java.io.File;
 import java.io.IOException;
-import java.io.InputStream;
 import java.util.Locale;
-import javax.imageio.ImageIO;
 
 /** Gameplay only selects existing images; importing, registration, scaling and mirroring happen beforehand. */
 final class WildlifeArt {
@@ -28,9 +25,9 @@ final class WildlifeArt {
         frames=new BufferedImage[Kind.values().length][Anim.values().length][Player.Dir.values().length][];
         flashes=new BufferedImage[Kind.values().length][Anim.values().length][Player.Dir.values().length][];
         for(Kind kind:Kind.values()){
-            String path="res/wildlife/"+kind.name().toLowerCase(Locale.ROOT)+".png";BufferedImage atlas;
-            try(InputStream stream=WildlifeArt.class.getResourceAsStream("/"+path)){atlas=stream==null?ImageIO.read(new File(path)):ImageIO.read(stream);}
-            if(atlas==null||atlas.getWidth()!=CELL*COLUMNS||atlas.getHeight()!=CELL*(kind==Kind.WOLF?4:3)||!atlas.getColorModel().hasAlpha())
+            String path="res/wildlife/"+kind.name().toLowerCase(Locale.ROOT)+".png";
+            BufferedImage atlas=Assets.readImage(path);
+            if(atlas.getWidth()!=CELL*COLUMNS||atlas.getHeight()!=CELL*(kind==Kind.WOLF?4:3)||!atlas.getColorModel().hasAlpha())
                 throw new IOException("Invalid wildlife atlas: "+path+". Run tools.bat WildlifeSpriteImporter to regenerate it.");
             BufferedImage[][] sequences=new BufferedImage[kind==Kind.WOLF?6:5][];
             for(int row=0,index=0;row<sequences.length;row++){
@@ -51,8 +48,8 @@ final class WildlifeArt {
             }
         }
         String portraitPath="res/wildlife/sigbin-scare.png";
-        try(InputStream stream=WildlifeArt.class.getResourceAsStream("/"+portraitPath)){scarePortrait=stream==null?ImageIO.read(new File(portraitPath)):ImageIO.read(stream);}
-        if(scarePortrait==null||scarePortrait.getWidth()!=320||scarePortrait.getHeight()!=320||!scarePortrait.getColorModel().hasAlpha())throw new IOException("Invalid Sigbin portrait: "+portraitPath);
+        scarePortrait=Assets.readImage(portraitPath);
+        if(scarePortrait.getWidth()!=320||scarePortrait.getHeight()!=320||!scarePortrait.getColorModel().hasAlpha())throw new IOException("Invalid Sigbin portrait: "+portraitPath);
         loaded=true;
     }
     // [BLOCK: CACHED CLOSE-UP] WildlifeArt.scarePortrait - Return the detailed supplied front pose prepared specifically for the brief scare overlay.

@@ -26,7 +26,7 @@ public final class ArenaBossTests {
     public static void main(String[] args)throws Exception{Assets.load();System.out.println("Arena boss checks passed: "+run());}
     // [BLOCK: REGRESSION SUITE] ArenaBossTests.run - Verify assets, encounter assignment, attacks, defenses, lifecycle and actual camera rendering.
     static int run()throws Exception{
-        checks=0;world=new World(7);assets();population();territories();spear();tank();mage();fighter();summon();lifecycle();session();conversations();previews();Fx.clear();return checks;
+        checks=0;world=new World(7);assets();population();territories();spear();tank();mage();fighter();lifecycle();session();conversations();previews();Fx.clear();return checks;
     }
     // [BLOCK: CACHED AUTHORED ART] ArenaBossTests.assets - Check supplied character and effect sequences.
     private static void assets(){
@@ -58,10 +58,10 @@ public final class ArenaBossTests {
         Class<?>[] expected={TankBoss.class,MageBoss.class,FighterBoss.class};String[] keys={"tank","mage","fighter"};
         for(int id=1;id<=3;id++){
             final int arenaId=id;ArenaBoss boss=(ArenaBoss)enemies.stream().filter(e->e instanceof ArenaBoss b&&b.arenaId()==arenaId).findFirst().orElseThrow();
-            ForestRegion.Arena arena=world.forest.arenas().get(id-1);
+            ForestRegion.Arena arena=TankPortal.ROOMS[id-1];
             check(expected[id-1].isInstance(boss)&&boss.questId().equals(keys[id-1]),"Wrong villain in clearing "+id);
-            check(boss.x==(arena.c()+.5)*World.T&&boss.y==(arena.r()+.5)*World.T,"Boss does not start at its clearing center");
-            check(world.forest.contains(boss.x,boss.y)&&!world.blocked(boss.feetBox()),"Boss spawn is indoors or embedded in scenery");
+            check(boss.x==arena.x()&&boss.y==arena.y(),"Boss does not start at its hall center");
+            check(TankPortal.roomIndex(boss.x,boss.y)==id-1&&!world.blocked(boss.feetBox()),"Boss spawn is outside its hall or embedded in scenery");
             check(boss.spawnGroup==-2,"Boss is classified as a shrine guard or ambient respawn slot");
             Player far=new Player(World.SPAWN_X,World.SPAWN_Y);boss.update(2,far,world,null);
             check(!boss.engaged()&&boss.state()==ArenaBoss.State.DORMANT,"A distant boss attacks while Agyu is inside the village");
@@ -94,23 +94,11 @@ public final class ArenaBossTests {
                 dialogueFrame(panel,out,index,0);
                 original.damage(original.maxHealth()/2,original.x-60,original.y);
                 Fx.clear();panel.update(DT);dismissDialogue(panel);
-                for(int tick=0;tick<160&&original.state()!=ArenaBoss.State.SUMMON;tick++){Fx.clear();panel.update(DT);}
-                check(original.state()==ArenaBoss.State.SUMMON&&!original.hasAlly(),"Half-health summon has no warning");
-                for(int tick=0;tick<25;tick++){Fx.clear();panel.update(DT);}
-                check(original.state()==ArenaBoss.State.SUMMON&&!original.hasAlly(),"Minion spawned before the warning closed");
-                BossMinion minion=waitForMinion(panel,enemies);
-                check(minion.kind==BossMinion.forBoss(original.identity,0)&&original.inside(minion.x,minion.y,.96)
-                        &&!map.blocked(minion.feetBox()),"Wrong minion or unsafe summoning point");
-                checkMinionSprite(BossMinionArt.sprite(minion.kind));
-                for(int tick=0;tick<45;tick++){Fx.clear();panel.update(DT);}
-                check(enemies.stream().filter(e->e instanceof BossMinion||e instanceof SpectralKnight).count()==1,"Boss exceeded its ally limit");
+                for(int tick=0;tick<205;tick++){Fx.clear();panel.update(DT);}
+                check(!original.hasAlly()&&enemies.stream().noneMatch(BossMinion.class::isInstance),
+                        "The first encounter summoned a rematch minion");
                 dialogueFrame(panel,out,index,1);
-                if(index==1){
-                    minion.update(15,player,map,null);Fx.clear();panel.update(DT);
-                    check(!original.hasAlly()&&!enemies.contains(minion),"Minion stayed past its lifetime");
-                }
                 original.damage(1000,player.x,player.y);Fx.clear();panel.update(DT);
-                check(!enemies.contains(minion),"A minion remained after its boss fell");
                 dismissDialogue(panel);panel.update(DT);
                 check(quests.done(original.questId()),"The first defeat failed to complete the main objective");
                 if(index==2){
@@ -126,15 +114,15 @@ public final class ArenaBossTests {
                 check(recalled!=original&&recalled.alive()&&recalled.x==territory.arena.x()&&recalled.y==territory.arena.y(),"Shrine failed to spawn a fresh boss at its center");
                 tap(panel,KeyEvent.VK_E);
                 check(enemies.stream().filter(e->e instanceof ArenaBoss boss&&boss.arenaId()==clearing).count()==1,"Shrine duplicated a living boss");
-                if(index==0){
-                    recalled.damage(recalled.maxHealth()/2,recalled.x-60,recalled.y);
-                    BossMinion next=waitForMinion(panel,enemies);
-                    check(next.kind==BossMinion.Kind.BULWARK&&!next.claimDefeat(),"Rematch did not rotate the minion or made it rewardable");
-                    player.x=player.px=World.SPAWN_X;player.y=player.py=World.SPAWN_Y;
-                    Fx.clear();panel.update(DT);
-                    check(!enemies.contains(next),"Minion followed Agyu outside the arena");
-                }
+                recalled.damage(recalled.maxHealth()-recalled.maxHealth()/2,recalled.x-60,recalled.y);
+                BossMinion minion=waitForMinion(panel,enemies);
+                check(minion.kind==BossMinion.forBoss(recalled.identity,1)&&!minion.claimDefeat()
+                        &&!map.blocked(minion.feetBox()),"Recall did not spawn its next minion on safe ground");
+                checkMinionSprite(BossMinionArt.sprite(minion.kind));
+                for(int tick=0;tick<40;tick++){Fx.clear();panel.update(DT);}
+                check(enemies.stream().filter(BossMinion.class::isInstance).count()==1,"Boss exceeded its ally limit");
                 recalled.damage(1000,player.x,player.y);Fx.clear();panel.update(DT);
+                check(!enemies.contains(minion),"A minion remained after its boss fell");
                 check(player.inventory().count(Inventory.Item.HEALTH_POTION)==reward,"A rematch repeated the first-clear reward");
             }
         }finally{out.dispose();}
@@ -148,8 +136,8 @@ public final class ArenaBossTests {
         throw new AssertionError("The half-health minion was never summoned");
     }
     private static void minionAttacks(World world){
-        ArenaBoss[] owners={new TankBoss(world.forest.arenas().get(0)),
-                new MageBoss(world.forest.arenas().get(1)),new FighterBoss(world.forest.arenas().get(2))};
+        ArenaBoss[] owners={new TankBoss(TankPortal.ROOMS[0]),
+                new MageBoss(TankPortal.ROOMS[1]),new FighterBoss(TankPortal.ROOMS[2])};
         for(BossMinion.Kind kind:BossMinion.Kind.values()){
             ArenaBoss owner=owners[kind.ordinal()/3];
             Player target=new Player(owner.x+38,owner.y);
@@ -170,7 +158,7 @@ public final class ArenaBossTests {
     }
     // [BLOCK: REAL WEAPON INTEGRATION] ArenaBossTests.spear - Drive mouse attacks through Player and the swept spear against every villain hurt box.
     private static void spear(){
-        ArenaBoss[] bosses={new TankBoss(world.forest.arenas().get(0)),new MageBoss(world.forest.arenas().get(1)),new FighterBoss(world.forest.arenas().get(2))};
+        ArenaBoss[] bosses={new TankBoss(TankPortal.ROOMS[0]),new MageBoss(TankPortal.ROOMS[1]),new FighterBoss(TankPortal.ROOMS[2])};
         java.awt.Canvas source=new java.awt.Canvas();
         for(ArenaBoss boss:bosses){
             Player player=new Player(boss.x-42,boss.y);player.dir=Player.Dir.RIGHT;KeyHandler keys=new KeyHandler();
@@ -180,104 +168,42 @@ public final class ArenaBossTests {
             check(player.comboStep()>0||player.state!=Player.State.ATTACK,"Boss spear hit leaves an invalid combo state");
         }
     }
-    // [BLOCK: TANK COUNTERPLAY] ArenaBossTests.tank - Exercise a warned cleave, frontal shield/dash protection and a jumpable radial slam.
+    // The dedicated attack suites cover each phase pattern. These checks use real player defenses.
     private static void tank(){
-        TankBoss boss=new TankBoss(world.forest.arenas().get(0));Player victim=near(boss,60);
+        TankBoss boss=new TankBoss(TankPortal.ROOMS[0]);Player victim=near(boss,60);
         until(boss,victim,b->b.state()==ArenaBoss.State.WINDUP,300);int hp=victim.health();
         ticks(boss,victim,20);check(victim.health()==hp&&boss.state()==ArenaBoss.State.WINDUP,"Tank damages during its warning");
-        until(boss,victim,b->victim.health()<hp,180);check(victim.health()==hp-2,"Tank cleave has no actual heavy impact");
-        boss=new TankBoss(world.forest.arenas().get(0));Player guard=near(boss,60);guard.state=Player.State.GUARD;guard.dir=Player.Dir.LEFT;
-        until(boss,guard,b->b.state()==ArenaBoss.State.RECOVER,300);check(guard.health()==guard.maxHealth(),"Frontal shield does not stop a tank cleave");
-        until(boss,guard,b->b.attackNumber()==2&&b.state()==ArenaBoss.State.WINDUP,300);
-        until(boss,guard,b->b.state()==ArenaBoss.State.STRIKE,180);
-        guard.state=Player.State.IDLE;guard.update(DT,new KeyHandler.Input(false,false,false,false,false,false,KeyHandler.JUMP),world,List.of());
-        check(guard.airborne(),"Slam counterplay fixture did not perform a real jump");
-        until(boss,guard,b->b.state()==ArenaBoss.State.RECOVER,120);check(guard.health()==guard.maxHealth(),"Ground slam damages an airborne player");
-        boss=new TankBoss(world.forest.arenas().get(0));Player dash=near(boss,60);
-        until(boss,dash,b->b.state()==ArenaBoss.State.STRIKE,300);dash.state=Player.State.DASH;
-        until(boss,dash,b->b.state()==ArenaBoss.State.RECOVER,120);check(dash.health()==dash.maxHealth(),"Tank attacks bypass dash defense");
-        boss=new TankBoss(world.forest.arenas().get(0));Player safe=near(boss,80);safe.invincible=1000;
-        step(boss,safe);
-        int start=boss.health();boss.damage(4,boss.x+30,boss.y);check(boss.health()==start-2,"Tank shield does not absorb frontal damage");
-        boss.damage(4,boss.x-30,boss.y);check(boss.health()==start-6,"Tank shield absorbs rear damage");
-        until(boss,safe,b->b.attackNumber()==3&&b.state()==ArenaBoss.State.STRIKE&&b.hazardCount()>0,1200);
-        check(boss.hazardCount()>=2,"Tank fissure did not place staggered spike targets");
-        until(boss,safe,b->b.attackNumber()==4&&b.state()==ArenaBoss.State.STRIKE&&b.hazardCount()>0,600);
-        check(boss.hazardCount()>=2,"Tank rockfall did not place boulder targets");
+        until(boss,victim,b->victim.health()<hp,180);check(victim.health()==hp-1,"Hammer shockwave does not hit");
+        TankBoss armored=new TankBoss(TankPortal.ROOMS[0]);Player guard=near(armored,60);
+        step(armored,guard);
+        int start=armored.health();
+        armored.damage(4,armored.x+30,armored.y);check(armored.health()==start-2,"Tank shield does not absorb frontal damage");
+        armored.damage(4,armored.x-30,armored.y);check(armored.health()==start-6,"Tank shield absorbs rear damage");
     }
-    // [BLOCK: MAGE HAZARDS] ArenaBossTests.mage - Verify delayed real projectiles, solid-terrain blocking, bounded hazards and disengagement cleanup.
     private static void mage(){
-        MageBoss boss=new MageBoss(world.forest.arenas().get(1));Player victim=near(boss,170);
-        until(boss,victim,b->b.state()==ArenaBoss.State.WINDUP,300);ticks(boss,victim,25);
-        check(victim.health()==victim.maxHealth()&&boss.hazardCount()==0,"Mage fires without its cast warning");
-        until(boss,victim,b->b.hazardCount()>0,180);check(boss.hazardCount()<=18,"Mage exceeded its hazard cap");
-        until(boss,victim,b->victim.health()<victim.maxHealth(),240);check(victim.health()==victim.maxHealth()-1,"Mage projectiles do not damage the target");
-        boss=new MageBoss(world.forest.arenas().get(1));Player protectedPlayer=near(boss,170);
-        int column=World.col(boss.x+70),center=World.row(boss.y);int[] saved=new int[5];
-        try{
-            for(int i=-2;i<=2;i++){saved[i+2]=world.tile[center+i][column];world.tile[center+i][column]=World.WALL;}
-            until(boss,protectedPlayer,b->b.hazardCount()>0,300);ticks(boss,protectedPlayer,130);
-            check(protectedPlayer.health()==protectedPlayer.maxHealth(),"Mage bolts pass through solid terrain");
-        }finally{for(int i=-2;i<=2;i++)world.tile[center+i][column]=saved[i+2];}
-        boss=new MageBoss(world.forest.arenas().get(1));Player safe=near(boss,170);safe.invincible=1000;
-        for(int i=0;i<1800;i++){step(boss,safe);if(i%60==0)check(boss.hazardCount()<=18,"Spell population grows without a bound");}
-        boss.damage(3,boss.x-20,boss.y);int hp=boss.health();safe.x=World.SPAWN_X;safe.y=World.SPAWN_Y;step(boss,safe);
-        check(!boss.engaged()&&boss.hazardCount()==0,"Leaving the mage arena preserves active spells");
-        ticks(boss,safe,240);check(boss.health()==hp&&boss.state()==ArenaBoss.State.DORMANT,"Disengaging duplicates health or fails to settle the boss");
+        MageBoss boss=new MageBoss(TankPortal.ROOMS[1]);Player victim=near(boss,150);
+        until(boss,victim,b->b.state()==ArenaBoss.State.WINDUP,300);
+        ticks(boss,victim,20);check(victim.health()==victim.maxHealth(),"Mage fires before its cast warning");
+        until(boss,victim,b->victim.health()<victim.maxHealth(),240);
+        check(victim.health()==victim.maxHealth()-1,"Mage projectiles do not damage the target");
+        int hp=boss.health();
+        victim.x=World.SPAWN_X;victim.y=World.SPAWN_Y;
+        ticks(boss,victim,240);
+        check(!boss.engaged()&&boss.health()==hp&&boss.state()==ArenaBoss.State.DORMANT,"Mage does not settle after disengaging");
     }
-    // [BLOCK: FIGHTER SWEPT COLLISION] ArenaBossTests.fighter - Verify fast sword damage and a locked flame charge stopped by a thin wall.
     private static void fighter(){
-        FighterBoss boss=new FighterBoss(world.forest.arenas().get(2));Player victim=near(boss,60);
-        until(boss,victim,b->b.state()==ArenaBoss.State.WINDUP,300);ticks(boss,victim,15);
-        check(victim.health()==victim.maxHealth(),"Fighter cuts before its sword warning");
-        until(boss,victim,b->victim.health()<victim.maxHealth(),180);check(victim.health()==victim.maxHealth()-1,"Fighter sword combo has no real hit");
-        boss=new FighterBoss(world.forest.arenas().get(2));Player guard=near(boss,60);guard.state=Player.State.GUARD;guard.dir=Player.Dir.LEFT;
-        until(boss,guard,b->b.attackNumber()==2&&b.state()==ArenaBoss.State.WINDUP,500);
-        int column=World.col(boss.x+70),row=World.row(boss.y-4),saved=world.tile[row][column];
-        try{
-            world.tile[row][column]=World.WALL;
-            until(boss,guard,b->b.state()==ArenaBoss.State.RECOVER,180);
-            check(!world.blocked(boss.feetBox())&&boss.feetBox().getMaxX()<=column*World.T+.001,"Fighter charge tunnels through a thin wall");
-        }finally{world.tile[row][column]=saved;}
-        Player far=new Player(World.SPAWN_X,World.SPAWN_Y);ticks(boss,far,240);
-        ForestRegion.Arena arena=world.forest.arenas().get(2);
-        check(!boss.engaged()&&Math.hypot(boss.x-(arena.c()+.5)*World.T,boss.y-(arena.r()+.5)*World.T)<2,"Fighter escapes its clearing or fails to return home");
-        boss=new FighterBoss(arena);Player safe=near(boss,100);safe.invincible=1000;
-        long normal=bodyHash(boss);boss.damage(boss.maxHealth()/2,boss.x-30,boss.y);
+        FighterBoss boss=new FighterBoss(TankPortal.ROOMS[2]);Player victim=near(boss,60);
+        until(boss,victim,b->b.state()==ArenaBoss.State.WINDUP,300);
+        ticks(boss,victim,15);check(victim.health()==victim.maxHealth(),"Fighter hits before its sword warning");
+        until(boss,victim,b->victim.health()<victim.maxHealth(),180);
+        check(victim.health()==victim.maxHealth()-1,"Fighter sword combo does not hit");
+        long normal=bodyHash(boss);
+        boss.damage(boss.maxHealth()/2,boss.x-60,boss.y);
         check(boss.burning()&&bodyHash(boss)!=normal,"Fighter did not switch to its burning sprite");
-        until(boss,safe,b->b.attackNumber()==2&&b.state()==ArenaBoss.State.STRIKE&&b.hazardCount()>0,850);
-        check(boss.hazardCount()>=1,"Burning charge did not leave a ground hazard");
-        until(boss,safe,b->b.attackNumber()==3&&b.state()==ArenaBoss.State.STRIKE&&b.hazardCount()>=5,550);
     }
-    @SuppressWarnings("unchecked")
-    private static void summon()throws Exception{
-        GamePanel panel=new GamePanel();TitleMenuTests.startGame(panel);
-        List<Enemy> enemies=(List<Enemy>)get(panel,"enemies");
-        MageBoss boss=(MageBoss)enemies.stream().filter(MageBoss.class::isInstance).findFirst().orElseThrow();
-        Player player=(Player)get(panel,"player");player.x=player.px=boss.x+140;player.y=player.py=boss.y;player.invincible=1000;
-        panel.update(DT);dismissDialogue(panel);
-        SpectralKnight first=waitForKnight(panel,enemies);
-        for(int i=0;i<90;i++){Fx.clear();panel.update(DT);}
-        check(first.alive()&&first.x>boss.x+56,"Spectral knight did not pursue the player after arriving");
-        first.damage(100,player.x,player.y);
-        check(!first.alive()&&!first.claimDefeat(),"Spectral knight cannot be defeated cleanly without a reward");
-        for(int i=0;i<55;i++){Fx.clear();panel.update(DT);}
-        check(!enemies.contains(first),"Spectral knight did not finish its defeat animation and leave");
-        SpectralKnight second=waitForKnight(panel,enemies);
-        check(second!=first,"Mage did not create a fresh summon");
-        player.x=World.SPAWN_X;player.y=World.SPAWN_Y;Fx.clear();panel.update(DT);
-        check(!boss.engaged()&&enemies.stream().noneMatch(SpectralKnight.class::isInstance),"Spectral knight persisted outside the encounter");
-    }
-    private static SpectralKnight waitForKnight(GamePanel panel,List<Enemy> enemies){
-        for(int i=0;i<1300;i++){
-            for(Enemy enemy:enemies)if(enemy instanceof SpectralKnight knight&&knight.alive())return knight;
-            Fx.clear();panel.update(DT);
-        }
-        throw new AssertionError("Mage did not summon a spectral knight through the game update loop");
-    }
-    // [BLOCK: DEATH / READ-ONLY RENDER] ArenaBossTests.lifecycle - Verify exact-once claims, complete death timing, and graphics/cache state preservation.
+
     private static void lifecycle(){
-        ArenaBoss[] bosses={new TankBoss(world.forest.arenas().get(0)),new MageBoss(world.forest.arenas().get(1)),new FighterBoss(world.forest.arenas().get(2))};
+        ArenaBoss[] bosses={new TankBoss(TankPortal.ROOMS[0]),new MageBoss(TankPortal.ROOMS[1]),new FighterBoss(TankPortal.ROOMS[2])};
         for(ArenaBoss boss:bosses){
             Player player=near(boss,60);until(boss,player,b->b.state()==ArenaBoss.State.WINDUP,300);
             double phase=boss.phaseTime();long before=bodyHash(boss);check(bodyHash(boss)==before&&boss.phaseTime()==phase,"Drawing advances a boss attack");

@@ -87,6 +87,7 @@ final class SideQuests {
         if (status(task) != Status.OFFERED) return false;
         progress.put(task, 0);
         journal.record("Accepted: " + task.title);
+        GameSfx.play("quest_accept");
         return true;
     }
 
@@ -108,7 +109,10 @@ final class SideQuests {
         if (status(task) != Status.ACTIVE) return false;
         int count = progress.get(task) + 1;
         progress.put(task, count);
-        if (count == task.goal) journal.record(task.title + ": return to the " + task.giver + ".");
+        if (count == task.goal) {
+            journal.record(task.title + ": return to the " + task.giver + ".");
+            GameSfx.play("quest_complete");
+        }
         return true;
     }
 
@@ -117,6 +121,7 @@ final class SideQuests {
         if (!task.giverId.equals(npcId) || status(task) != Status.READY || !task.reward.grant(player)) return false;
         claimed.add(task);
         journal.record("Completed: " + task.title);
+        GameSfx.play("reward_claim");
         return true;
     }
 

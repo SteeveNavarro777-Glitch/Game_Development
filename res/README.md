@@ -1,4 +1,16 @@
-# Runtime game images
+# Runtime game assets
+
+## Find an asset during the defense
+
+| Feature | Where to look |
+| --- | --- |
+| Music, footsteps, weapons, enemies, village, and interface sounds | [Audio guide](audio/README.md) and [sound cue index](audio/sfx/index.csv) |
+| Agyu’s movement, gear, and potion art | [Player sprites](player/), [equipment poses](player/equipment/), and [item art](items/) |
+| Village buildings, characters, and guards | [Village sprites](village/), [guard poses](village/guard-poses.png), and [dialogue portraits](dialogue/) |
+| Bosses and forest enemies | [Boss assets](bosses/) and [wildlife sprites](wildlife/) |
+| Waterfall, river, and mountain | [Waterfall assets](waterfall/) |
+| Startup, title, and menu artwork | [Title assets](title/) and [title animation loader](../src/rendering/TitleAnimation.java). Intro and menu frames are in `title/intro_frames.zip` and `title/menu_frames.zip`. |
+| Java code for gameplay and rendering | [Java file index](../docs/FILE_INDEX.md) |
 
 player/ holds current movement, guard and combat frames. village/ holds houses, NPCs, foliage, props and terrain. bosses/ holds the encounter atlases for Tank, Mage, Fighter, the Spectral Knight and their effects, alongside earlier boss atlas records. wildlife/ holds boar, wolf and Sigbin atlases, a detailed scare portrait and their source manifests. See ../docs/ASSET_GUIDE.md.
 

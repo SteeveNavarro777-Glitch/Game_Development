@@ -47,7 +47,11 @@ final class InventoryScreen {
         if(itemIndex>=0&&itemIndex<values.length)selected=entryIndex(values[itemIndex]);
     }
     // [BLOCK: EXPLICIT CATALOG SELECTION] InventoryScreen.selectEntry - Select one visible tier/card directly.
-    void selectEntry(int index){if(index>=0&&index<ENTRIES.length)selected=index;}
+    void selectEntry(int index){
+        if(index<0||index>=ENTRIES.length||selected==index)return;
+        selected=index;
+        GameSfx.play("inventory_select");
+    }
     // [BLOCK: EQUIPMENT TIER SELECTION] InventoryScreen.selectLevel - Compatibility path for selecting a visible gear tier.
     void selectLevel(int index){
         if(index<0||index>=EquipmentLoadout.Level.values().length)return;
@@ -58,7 +62,7 @@ final class InventoryScreen {
     EquipmentLoadout.Level selectedLevel(){return ENTRIES[selected].equipment()?ENTRIES[selected].level:EquipmentLoadout.Level.BASIC;}
     EquipmentLoadout.Gear selectedGear(){return ENTRIES[selected].gear;}
     // [BLOCK: CYCLIC SELECTION] InventoryScreen.cycle - Move around the complete catalog with bounded mouse-wheel input.
-    void cycle(int amount){selected=Math.floorMod(selected+amount,ENTRIES.length);}
+    void cycle(int amount){selectEntry(Math.floorMod(selected+amount,ENTRIES.length));}
     // [BLOCK: PREVIEW FACING] InventoryScreen.turn - Rotate a static equipment preview without updating the live actor.
     void turn(){facing=Player.Dir.values()[(facing.ordinal()+1)%4];}
     // [BLOCK: SHARED HIT GEOMETRY] InventoryScreen.hit - Decode clicks on cards, quick slots and action buttons.

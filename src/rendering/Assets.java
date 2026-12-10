@@ -4,6 +4,7 @@
 import java.awt.image.BufferedImage;
 import java.io.IOException;
 import java.io.InputStream;
+import java.net.URISyntaxException;
 import java.nio.file.Files;
 import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
@@ -45,6 +46,9 @@ public class Assets {
         VillageArt.load();
         VillageGuardArt.load();
         BossArt.load();
+        TankEffects.load();
+        MageEffects.load();
+        FighterEffects.load();
         BossMinionArt.load();
         PotionArt.load();
         HeldItemArt.load();
@@ -67,25 +71,72 @@ public class Assets {
 
     // [BLOCK: ASSET STARTUP] Assets.load - Load current animation frames, combat bodies, shield poses and village images.
     private static BufferedImage load(String name) throws IOException {
-        String path = "res/player/" + name + ".png";
+        return readImage("res/player/" + name + ".png");
+    }
+
+    static BufferedImage readImage(String path) throws IOException {
         BufferedImage image;
         try (InputStream stream = openResource(path)) {
             image = ImageIO.read(stream);
         }
-        if (image == null) throw new IOException("Unreadable PNG: " + path);
+        if (image == null) throw new IOException("Unreadable game image: " + path);
         return image;
     }
 
-    // [BLOCK: RESOURCE LOOKUP] IDE launches may put only compiled classes on the classpath.
+    // IDEs can launch with only the compiled classes on the classpath.
     static InputStream openResource(String path) throws IOException {
         InputStream resource = Assets.class.getResourceAsStream("/" + path);
         if (resource != null) return resource;
-        Path file = Path.of(path);
+        Path file = projectFile(path);
         try {
             return Files.newInputStream(file);
         } catch (NoSuchFileException missing) {
-            throw new IOException("Missing game asset: " + path + ". Also looked in " + file.toAbsolutePath()
-                    + ". Open the game project folder in your IDE or launch with run.bat.", missing);
+            throw new IOException("Missing game asset: " + file
+                    + ". Make sure the complete res folder is included with the game.", missing);
+        }
+    }
+
+    static Path projectFile(String path) {
+        return ProjectRoot.PATH.resolve(path);
+    }
+
+    private static final class ProjectRoot {
+        private static final Path PATH = locate();
+
+        private static Path locate() {
+            Path working = Path.of("").toAbsolutePath().normalize();
+            var source = Assets.class.getProtectionDomain().getCodeSource();
+            if (source != null && "file".equals(source.getLocation().getProtocol())) {
+                try {
+                    Path project = enclosingProject(Path.of(source.getLocation().toURI()));
+                    if (project != null) return project;
+                } catch (URISyntaxException | IllegalArgumentException ignored) {
+                    // An IDE can supply a non-standard code location. Check its working folder next.
+                }
+            }
+
+            Path project = enclosingProject(working);
+            if (project != null) return project;
+
+            // ZIP downloads are sometimes extracted into a second folder with the project inside.
+            try (var children = Files.list(working)) {
+                var projects = children.filter(ProjectRoot::isProject).limit(2).toList();
+                if (projects.size() == 1) return projects.get(0);
+            } catch (IOException | java.io.UncheckedIOException ignored) {
+                // Report the asset path if the working folder cannot be scanned.
+            }
+            return working;
+        }
+
+        private static Path enclosingProject(Path location) {
+            for (Path candidate = location; candidate != null; candidate = candidate.getParent()) {
+                if (isProject(candidate)) return candidate;
+            }
+            return null;
+        }
+
+        private static boolean isProject(Path folder) {
+            return Files.isRegularFile(folder.resolve("src/app/Main.java")) && Files.isDirectory(folder.resolve("res"));
         }
     }
 

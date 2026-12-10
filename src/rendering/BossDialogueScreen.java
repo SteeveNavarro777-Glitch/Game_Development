@@ -80,8 +80,8 @@ final class BossDialogueScreen {
             BufferedImage image = BossArt.sequence(sheet, BossArt.Anim.IDLE).frame(0);
             Rectangle crop = switch (sheet) {
                 case TANK -> new Rectangle(81, 49, 52, 52);
-                case MAGE -> new Rectangle(71, 36, 52, 52);
-                default -> new Rectangle(69, 36, 58, 58);
+                case MAGE -> new Rectangle(64, 4, 64, 64);
+                default -> new Rectangle(64, 4, 64, 64);
             };
             g.drawImage(image, x, y, x + size, y + size, crop.x, crop.y,
                     crop.x + crop.width, crop.y + crop.height, null);

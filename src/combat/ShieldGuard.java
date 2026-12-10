@@ -51,6 +51,7 @@ public final class ShieldGuard {
         double x=owner.x+GearPoseArt.guardShieldX(owner.dir)*GameScale.AGYU;
         double y=owner.y+GearPoseArt.guardShieldY(owner.dir)*GameScale.AGYU;
         EquipmentLoadout.Level level=owner.equipment().level(EquipmentLoadout.Gear.SHIELD);
+        if(GameSfx.active())GameSfx.play(GameSfx.variant(GameSfx.tier(level)+"_shield_block",2));
         if(level==EquipmentLoadout.Level.BASIC)Fx.spark(x,y);
         else ComboEffects.hit(0,x,y,glint(level).getRGB(),level);
         Fx.hitStop(0.025);

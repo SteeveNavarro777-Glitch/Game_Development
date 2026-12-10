@@ -2,11 +2,17 @@
  * Code labels and course examples: docs/CODE_GUIDE.md.
  */
 import java.awt.Dimension;
+import java.awt.GraphicsDevice;
+import java.awt.Rectangle;
+import java.awt.event.ActionEvent;
 import java.awt.event.WindowAdapter;
 import java.awt.event.WindowEvent;
 import java.util.concurrent.ExecutionException;
+import javax.swing.AbstractAction;
+import javax.swing.JComponent;
 import javax.swing.JFrame;
 import javax.swing.JOptionPane;
+import javax.swing.KeyStroke;
 import javax.swing.SwingUtilities;
 import javax.swing.SwingWorker;
 import javax.swing.Timer;
@@ -24,22 +30,29 @@ public final class Main {
         StartupScreen startup = new StartupScreen(new Dimension(GamePanel.W, GamePanel.H));
         JFrame frame = new JFrame("Agyu: The Epic Hero of Bukidnon");
         frame.setDefaultCloseOperation(JFrame.DISPOSE_ON_CLOSE);
-        frame.setResizable(false);
+        frame.setResizable(true);
         frame.setContentPane(startup);
         frame.pack();
         frame.setLocationRelativeTo(null);
 
         SwingWorker<GamePanel, Void> worker = new SwingWorker<>() {
             @Override protected GamePanel doInBackground() throws Exception {
+                var save = JourneySave.defaultPath();
+                AudioSettings audio = AudioSettings.load(save.resolveSibling("audio.properties"));
+                audio.applyEffects();
+                GameSfx.start();
                 TitleAnimation intro = TitleAnimation.load(TitleAnimation.INTRO_ARCHIVE);
                 SwingUtilities.invokeLater(() -> {
-                    if (frame.isDisplayable()) startup.play(intro);
+                    if (frame.isDisplayable()) {
+                        startup.play(intro);
+                        if(intro!=null)GameSfx.play("startup_intro");
+                    }
                 });
                 if (isCancelled()) return null;
                     TitleAnimation menu = TitleAnimation.load(TitleAnimation.MENU_ARCHIVE);
                 if (isCancelled()) return null;
                 // Prepare the game panel before attaching it to the visible window.
-                return new GamePanel(menu);
+                return new GamePanel(menu, save, audio);
             }
         };
 
@@ -48,6 +61,7 @@ public final class Main {
             @Override public void windowClosed(WindowEvent event) {
                 timer.stop();
                 worker.cancel(true);
+                GameSfx.stop();
             }
         };
         frame.addWindowListener(startupListener);
@@ -64,11 +78,12 @@ public final class Main {
                 timer.stop();
                 frame.removeWindowListener(startupListener);
                 frame.addWindowListener(new WindowAdapter() {
-                    @Override public void windowClosed(WindowEvent event) {
+                    @Override public void windowClosing(WindowEvent event) {
                         panel.stop();
                     }
                 });
                 frame.setContentPane(panel);
+                installFullscreen(frame,panel);
                 frame.validate();
                 panel.requestFocusInWindow();
                 panel.start();
@@ -85,6 +100,38 @@ public final class Main {
         frame.setVisible(true);
         timer.start();
         worker.execute();
+    }
+
+    private static void installFullscreen(JFrame frame, GamePanel panel) {
+        panel.getInputMap(JComponent.WHEN_IN_FOCUSED_WINDOW).put(KeyStroke.getKeyStroke("F11"), "fullscreen");
+        panel.getActionMap().put("fullscreen", new AbstractAction() {
+            private Rectangle previousBounds;
+            private int previousState;
+            private GraphicsDevice fullscreenDevice;
+
+            @Override public void actionPerformed(ActionEvent event) {
+                if (fullscreenDevice == null) {
+                    fullscreenDevice = frame.getGraphicsConfiguration().getDevice();
+                    previousBounds = frame.getBounds();
+                    previousState = frame.getExtendedState();
+                    frame.dispose();
+                    frame.setUndecorated(true);
+                    frame.setExtendedState(JFrame.NORMAL);
+                    frame.setBounds(fullscreenDevice.getDefaultConfiguration().getBounds());
+                    frame.setVisible(true);
+                    fullscreenDevice.setFullScreenWindow(frame);
+                } else {
+                    if (fullscreenDevice.getFullScreenWindow() == frame) fullscreenDevice.setFullScreenWindow(null);
+                    fullscreenDevice = null;
+                    frame.dispose();
+                    frame.setUndecorated(false);
+                    frame.setBounds(previousBounds);
+                    frame.setExtendedState(previousState);
+                    frame.setVisible(true);
+                }
+                panel.requestFocusInWindow();
+            }
+        });
     }
 
     private static void showStartupError(JFrame frame, Throwable error) {

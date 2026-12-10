@@ -1,13 +1,10 @@
-import java.awt.BasicStroke;
-import java.awt.Color;
-import java.awt.Font;
 import java.awt.Graphics2D;
 import java.awt.Point;
-import java.awt.Rectangle;
-import java.awt.image.BufferedImage;
 
 /** Blacksmith shop overlay and its fixed array of four upgrade offers. */
 final class SmithShop {
+    enum State { AVAILABLE, SHORT_OF_COINS, LOCKED, OWNED, EQUIPPED }
+
     static final class Offer {
         final EquipmentLoadout.Gear gear;
         final EquipmentLoadout.Level level;
@@ -26,22 +23,22 @@ final class SmithShop {
         new Offer(EquipmentLoadout.Gear.SHIELD, EquipmentLoadout.Level.RARE, 18),
         new Offer(EquipmentLoadout.Gear.SHIELD, EquipmentLoadout.Level.LEGENDARY, 32)
     };
-    private static final Rectangle[] CARDS = {
-        new Rectangle(52, 93, 180, 76), new Rectangle(248, 93, 180, 76),
-        new Rectangle(52, 181, 180, 76), new Rectangle(248, 181, 180, 76)
-    };
-
     private boolean open;
     private int selected;
+    private int hovered = -1;
+    private boolean hoveringBuy, hoveringClose;
     private String message = "Select an upgrade";
 
     void open() {
         open = true;
+        GameSfx.play("shop_open");
         selected = 0;
+        hover(new Point(-1, -1));
         message = "Purchased gear goes to inventory [I] before use";
     }
 
     void close() {
+        if(open)GameSfx.play("shop_close");
         open = false;
     }
 
@@ -62,100 +59,86 @@ final class SmithShop {
 
     void select(int index) {
         if (index >= 0 && index < OFFERS.length) {
+            if (selected != index) {message = null;GameSfx.play("smith_card_select");}
             selected = index;
         }
     }
 
     void cycle(int delta) {
-        selected = Math.floorMod(selected + delta, OFFERS.length);
+        select(Math.floorMod(selected + delta, OFFERS.length));
+    }
+
+    void move(int dx, int dy) {
+        int column = Math.max(0, Math.min(1, (selected % 2) + dx));
+        int row = Math.max(0, Math.min(1, (selected / 2) + dy));
+        select(row * 2 + column);
+    }
+
+    State state(Player player, int index) {
+        Offer offer = OFFERS[index];
+        EquipmentLoadout gear = player.equipment();
+        if (gear.isEquipped(offer.gear, offer.level)) return State.EQUIPPED;
+        if (gear.owns(offer.gear, offer.level)) return State.OWNED;
+        if (!gear.canUpgrade(offer.gear, offer.level)) return State.LOCKED;
+        return player.coins() >= offer.price ? State.AVAILABLE : State.SHORT_OF_COINS;
     }
 
     boolean purchase(Player player) {
         Offer offer = OFFERS[selected];
-        EquipmentLoadout loadout = player.equipment();
-        if (loadout.owns(offer.gear, offer.level)) {
+        State state = state(player, selected);
+        if (state == State.OWNED || state == State.EQUIPPED) {
             message = offer.level.label + " " + offer.gear.label + " owned - open inventory [I] to equip";
             return false;
         }
-        if (!loadout.canUpgrade(offer.gear, offer.level)) {
+        if (state == State.LOCKED) {
             message = "Forge the Rare " + offer.gear.label + " first";
+            GameSfx.play("upgrade_locked");
             return false;
         }
         if (!player.buyUpgrade(offer.gear, offer.level, offer.price)) {
             message = "Not enough coins";
+            GameSfx.play("insufficient_funds");
             return false;
         }
         message = "PURCHASED - OPEN INVENTORY [I] TO EQUIP";
+        GameSfx.play("purchase_success");
         return true;
     }
 
     int cardAt(Point point) {
-        for (int i = 0; i < CARDS.length; i++) {
-            if (CARDS[i].contains(point)) {
-                return i;
-            }
+        return SmithShopView.cardAt(point);
+    }
+
+    boolean hover(Point point) {
+        hovered = cardAt(point);
+        hoveringBuy = hovered >= 0 && SmithShopView.buttonAt(hovered, point);
+        hoveringClose = SmithShopView.closeAt(point);
+        return hovered >= 0 || hoveringClose;
+    }
+
+    void click(Point point, Player player) {
+        if (SmithShopView.closeAt(point)) {
+            close();
+            return;
         }
-        return -1;
+        int index = cardAt(point);
+        if (index < 0) return;
+        select(index);
+        if (SmithShopView.buttonAt(index, point)) purchase(player);
+    }
+
+    String detail(Player player) {
+        if (message != null) return message;
+        Offer offer = OFFERS[selected];
+        return switch (state(player, selected)) {
+            case LOCKED -> "Forge the Rare " + offer.gear.label + " first";
+            case SHORT_OF_COINS -> "You need " + (offer.price - player.coins()) + " more coins";
+            case EQUIPPED -> "Agyu has this upgrade equipped";
+            case AVAILABLE, OWNED -> "Open inventory [I] to equip purchased gear";
+        };
     }
 
     void draw(Graphics2D g, Player player) {
-        g.setColor(new Color(3, 7, 8, 178));
-        g.fillRect(0, 0, 480, 320);
-        g.setColor(new Color(25, 25, 23, 245));
-        g.fillRoundRect(35, 35, 410, 255, 12, 12);
-        g.setColor(new Color(197, 151, 68));
-        g.setStroke(new BasicStroke(2));
-        g.drawRoundRect(35, 35, 410, 255, 12, 12);
-
-        g.setFont(new Font(Font.MONOSPACED, Font.BOLD, 18));
-        g.setColor(new Color(255, 224, 145));
-        g.drawString("VILLAGE SMITH", 52, 65);
-        g.setFont(new Font(Font.MONOSPACED, Font.BOLD, 12));
-        g.setColor(new Color(255, 202, 62));
-        g.drawString("COINS  " + player.coins(), 337, 63);
-
-        for (int i = 0; i < OFFERS.length; i++) {
-            drawOffer(g, player, i);
-        }
-        g.setFont(new Font(Font.MONOSPACED, Font.BOLD, 10));
-        g.setColor(new Color(226, 226, 206));
-        g.drawString(message, 52, 274);
-        g.setColor(new Color(160, 174, 166));
-        g.drawString("1-4 SELECT   ENTER/CLICK BUY   E/ESC CLOSE", 183, 286);
-    }
-
-    private void drawOffer(Graphics2D g, Player player, int index) {
-        Offer offer = OFFERS[index];
-        Rectangle card = CARDS[index];
-        boolean owned = player.equipment().owns(offer.gear, offer.level);
-        boolean equipped = player.equipment().isEquipped(offer.gear, offer.level);
-        boolean available = player.equipment().canUpgrade(offer.gear, offer.level);
-        Color border = index == selected ? new Color(255, 206, 77)
-                : new Color(92, 109, 102);
-        g.setColor(new Color(41, 51, 48));
-        g.fillRoundRect(card.x, card.y, card.width, card.height, 8, 8);
-        g.setColor(border);
-        g.setStroke(new BasicStroke(index == selected ? 3 : 1));
-        g.drawRoundRect(card.x, card.y, card.width, card.height, 8, 8);
-
-        BufferedImage icon = EquipmentArt.icon(offer.gear, offer.level);
-        g.drawImage(icon, card.x + 6, card.y + 9, null);
-        g.setFont(new Font(Font.MONOSPACED, Font.BOLD, 11));
-        g.setColor(offer.level == EquipmentLoadout.Level.LEGENDARY
-                ? new Color(255, 126, 42) : new Color(83, 194, 255));
-        g.drawString(offer.level.label.toUpperCase(), card.x + 68, card.y + 23);
-        g.setColor(Color.WHITE);
-        g.drawString(offer.gear.label.toUpperCase(), card.x + 68, card.y + 39);
-        g.setFont(new Font(Font.MONOSPACED, Font.BOLD, 10));
-        if (owned) {
-            g.setColor(new Color(112, 224, 128));
-            g.drawString(equipped?"EQUIPPED":"OWNED / INVENTORY", card.x + 68, card.y + 59);
-        } else if (available) {
-            g.setColor(new Color(255, 211, 77));
-            g.drawString(offer.price + " COINS", card.x + 68, card.y + 59);
-        } else {
-            g.setColor(new Color(150, 150, 150));
-            g.drawString("LOCKED", card.x + 68, card.y + 59);
-        }
+        SmithShopView.draw(g, this, player, hovered, hoveringBuy, hoveringClose);
     }
 }

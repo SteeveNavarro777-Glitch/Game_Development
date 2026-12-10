@@ -4,10 +4,8 @@
 import java.awt.Graphics2D;
 import java.awt.RenderingHints;
 import java.awt.image.BufferedImage;
-import java.io.File;
 import java.io.IOException;
-import java.io.InputStream;
-import javax.imageio.ImageIO;
+import java.nio.file.Files;
 
 /** Current shared village art cache, loaded once and reinstalled on session setup. */
 final class RpgArt {
@@ -31,7 +29,7 @@ final class RpgArt {
             boolean[] customHouse=new boolean[8];
             for(int i=4;i<8;i++){
                 String path="art/local-village/house_"+i+".png";
-                customHouse[i]=new File(path).isFile();
+                customHouse[i]=Files.isRegularFile(Assets.projectFile(path));
                 h[i]=customHouse[i]?readPath(path,224,192,true):fullSizeHouse(h[i-4]);
             }
             for(int i=0;i<h.length;i++)VillageArt.doors[i]=new HouseDoorArt(h[i],i,customHouse[i]);
@@ -69,11 +67,8 @@ final class RpgArt {
     }
     // [BLOCK: FUNCTION] RpgArt.readPath - Load or validate read path data.
     private static BufferedImage readPath(String path,int w,int h,boolean cutout)throws IOException{
-        BufferedImage image;
-        try(InputStream stream=RpgArt.class.getResourceAsStream("/"+path)){
-            image=stream==null?ImageIO.read(new File(path)):ImageIO.read(stream);
-        }
-        if(image==null||image.getWidth()!=w||image.getHeight()!=h||!image.getColorModel().hasAlpha())
+        BufferedImage image=Assets.readImage(path);
+        if(image.getWidth()!=w||image.getHeight()!=h||!image.getColorModel().hasAlpha())
             throw new IOException("Expected "+w+"x"+h+" RGBA: "+path);
         boolean visible=false,transparent=false;
         for(int y=0;y<h;y++)for(int x=0;x<w;x++){

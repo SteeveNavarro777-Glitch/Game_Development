@@ -2,7 +2,7 @@
 
 A single-player Java Swing action adventure for a combined Data Structures and Algorithms / Object Oriented Programming project.
 
-Agyu protects a village by exploring the outer forest and facing Bugta, Baylan, and Bagani in their three clearings. Random boar herds, rare night wolves and hostile night-only Sigbin encounters populate the woodland. This is an original fictional story featuring your character.
+Agyu protects a village by exploring the outer forest and facing Bugta, Baylan, and Bagani in three arenas reached through forest portals. Random boar herds, rare night wolves and hostile night-only Sigbin encounters populate the woodland. This is an original fictional story featuring your character.
 
 ## Run
 
@@ -18,7 +18,7 @@ From PowerShell in the project folder:
 
 `build.ps1` gathers Java files recursively. Gameplay, tests and tools compile into separate fresh class folders under `build/`.
 
-Use the mouse or arrow keys and Enter in the title menu. To return to the title during a run, pause with Esc and press T. Continue resumes that run while the game window remains open. Music and sound effects have separate switches under Settings.
+Use the mouse or arrow keys and Enter in the title menu. During a run, open Pause with Esc and choose **Save and Quit** to return to the title. **Continue** loads that save, including after relaunch. **Options** has sliders for master and music volume and a toggle for sound effects.
 
 ## Forest wildlife
 
@@ -50,6 +50,7 @@ Agyu keeps one body size across equipped items, guarded walking and dash afterim
 | N | Toggle A* trail to the next objective or closed gate |
 | Esc / P | Pause / resume |
 | F1 | Show algorithm and timing diagnostics |
+| F11 | Toggle fullscreen |
 | R | Start a fresh journey after defeat or victory |
 
 Select the spear slot, then tap left mouse or J to chain moves. The Basic spear has six moves, the Rare spear has a fast four-move chain with a double thrust, and the Legendary spear has a heavier four-move chain ending in Solar Break. Select your shield and tap F twice to chain two shield strikes. The next press is buffered; a short pause restarts the chain. See **docs/COMBOS.md** for the moves and previews. Face toward the attacker while holding right mouse. Shielding cancels attacks and prevents running; attacks from the rear still hurt. Keyboard movement determines facing. Space makes a short moving hop. Attacks are ignored in midair; holding right mouse during a jump raises the shield on landing. Jumping preserves terrain collision and does not grant invulnerability. Clicking the game gives it keyboard focus.
@@ -71,7 +72,7 @@ The elder offers **Safe Roads**, the smith offers **Cord for the Forge**, and th
 The world has 20 homes across eight style slots, using custom Bukidnon-inspired raised homes and optional creator house overrides. This local project includes four free premade house exteriors; fresh clones use full-size custom alternatives in those slots. Twelve friendly villagers work and patrol near the market, loom, forge and river. Detailed foliage, irregular paths and animated water bring the setting to life. The top-right minimap uses a green arrow for Agyu and rotates it with his facing. M opens the labelled full map. Three continuous avenues and connected district streets link every house entrance and village court. Short dirt approaches preserve the paved junctions, and the three planned avenues carry the village river crossings. Eight grouped farms have raised planting beds, three crop styles, a walking aisle and open bamboo gates; crops no longer cover streets. A wooden palisade protects the village, with north, south, west and east gates linked to the roads. Press E nearby to open or close one; a gate stays open while an actor occupies its threshold. Tree roots now use solid bark-aligned footprints, and leaves fade when they cover Agyu. Houses have solid exteriors; they cannot be entered. Press E near an NPC for a conversation. See **docs/RPG_ART.md** for current artwork, source credits, saved prompts and previews; **docs/VILLAGE.md** retains the architectural references.
 
 
-The playable world is 192 x 160 tiles, with dense woodland around the 64 x 48 village. Trails, river crossings and free clearings connect the four gates to the three villain arenas and the eastern mountain/waterfall. The old beacons, labels, floor outlines and live map markers are removed, including HOME. The village spawn remains plain open ground. Randomized boar herds use BFS-validated reachable positions; empty slots replenish after 25 active seconds on nearby free ground outside Agyu's view. Herd members stay outside the village even through open gates. M shows the three villain objectives, and N routes to the nearest undefeated villain. Their continuous health bars appear during nearby fights.
+The overworld is 192 x 160 tiles, with dense woodland around the 64 x 48 village. Trails and river crossings connect the four village gates to the three forest portals and the eastern waterfall. Each portal leads to its own arena. Randomized boar herds use BFS-validated reachable positions and replenish after 25 active seconds outside Agyu's view. Herd members stay outside the village even through open gates. M shows the portal entrances. N routes to the portal for the nearest undefeated boss.
 
 A detailed forested mountain rises on the far-right edge. Its source-fed waterfall drops into an open jade pond with lily pads, rocky banks and a dry viewing shore. The southwest outlet joins the river through the village and the western outflow; solid culverts preserve the palisade. Prepared animation atlases, the native water mask and mountain silhouette keep art, collision and maps aligned. The nearby camera lift keeps Agyu above the hotbar. See [waterfall artwork and regeneration](docs/WATERFALL_ART.md).
 
@@ -83,10 +84,12 @@ During every night, enemies outside the village gain **25% faster pursuit and +1
 
 The clock pauses on the title, map, journal, pause, focus loss, hit-stop and ending screens. A new journey starts at Day 1. See [DAY_NIGHT.md](docs/DAY_NIGHT.md) for the timing and code guide.
 
+Villagers return home at dusk. Sentries stay at all four village gates while patrol guards swap north with south and east with west. One raid begins each night at a randomly chosen gate, even if Agyu is away.
+
 ## How to finish
 
-1. Press E at a village gate to enter the forest. Use M to find Bugta, Baylan, and Bagani, or N to follow the route to the nearest objective. Approach the shrine to challenge its boss. Each boss can summon a minion at half health.
-2. Defeat the three bosses in any order. Their first clears each award two health potions, one energy potion, and one shield potion. Press E at the central shrine after a boss falls to recall it for a rematch.
+1. Press E at a village gate to enter the forest. Use M to find the portals to Bugta, Baylan, and Bagani, or N to route to the nearest objective. Walk into a portal to enter its arena.
+2. Defeat the three bosses in any order. Their first clears each award two health potions, one energy potion, and one shield potion. After a fight, step into the return portal to leave or press E at the center to recall the boss. Each boss can summon a minion at half health in a rematch.
 3. Finish or skip the last conversation after the final fight. The journey completes once Agyu is grounded and has finished any dash. Press Enter on the victory screen to continue exploring.
 
 Every defeated enemy drops collectible coins. Press E beside the Village Smith and choose Trade. The spear and shield each progress **Basic → Rare → Legendary**, and Legendary is locked until its Rare version is forged. Rare and Legendary spears add +1 and +2 damage to every hit. Shield upgrades widen the guarded arc and increase braced walking speed. Use 1-4 or the mouse to select an offer, Enter/click to buy, and E/Esc to close the shop. Buying unlocks the item in Agyu's inventory; press I, select the spear or shield, choose its Basic/Rare/Legendary tier, then equip it to a hotbar slot. The held model changes immediately. Each tier has its own combat timings and effects. Rare gear uses blue-white lightning. Legendary gear uses red-orange flames and embers.

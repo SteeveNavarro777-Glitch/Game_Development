@@ -24,12 +24,16 @@ final class TitleMenuTests {
         menu.open(true);
         check(menu.click(300,174)==TitleMenu.Action.CONTINUE,"Continue button hit area failed");
         menu.click(300,209);
-        boolean music=menu.musicEnabled();menu.click(240,150);
-        check(menu.musicEnabled()!=music,"Music toggle did not change the audio preference");
-        boolean sound=menu.soundEnabled();menu.click(240,225);
-        check(menu.soundEnabled()!=sound,"Sound toggle did not change the audio preference");
+        menu.click(247,131);
+        check(menu.settings().master()==25&&menu.settings().music()==100,"Master slider changed the wrong setting");
+        menu.click(282,179);
+        check(menu.settings().music()==50,"Music slider did not change its percentage");
+        menu.update(input(KeyHandler.MENU_RIGHT),0);
+        check(menu.settings().music()==55,"Keyboard could not adjust the focused slider");
+        menu.click(310,223);
+        check(!menu.settings().effects()&&menu.settings().music()==55,"Effects control changed the music setting");
         preview(menu,"settings");
-        menu.click(153,91);
+        menu.click(401,65);
         menu.click(300,243);preview(menu,"controls");menu.click(62,100);
         menu.click(300,277);preview(menu,"credits");menu.update(input(KeyHandler.PAUSE),0);
         menu.click(300,311);preview(menu,"exit");
@@ -41,7 +45,7 @@ final class TitleMenuTests {
         menu.click(67,104);
         menu.beginLoading();menu.update(input(0),.25);preview(menu,"loading");
         check(menu.update(input(KeyHandler.PAUSE),0)==TitleMenu.Action.NONE,"Escape interrupted the loading animation");
-        ForestAudio.setEnabled(true);
+        new AudioSettings().applyEffects();
 
         GamePanel panel=new GamePanel();panel.setSize(GamePanel.W,GamePanel.H);
         click(panel,300,143);
@@ -87,7 +91,7 @@ final class TitleMenuTests {
             player.hotbar().select(8);
             player.inventory().add(Inventory.Item.HEALTH_POTION,5);
             quests.finish(QuestLog.BOSSES[0]);
-            forest.territories().get(0).restore(new TerritoryEncounter.Checkpoint(0,1),world,enemies);
+            forest.territories().get(0).restore(new TerritoryEncounter.Checkpoint(0,1),world,enemies,true);
             tasks.accept(SideQuests.Task.SAFE_ROADS);
             tasks.recordDefeat(new WildBoar(player.x+128,player.y+128,-1));
             world.toggleGate(world.palisade.gates().get(1));
@@ -97,17 +101,25 @@ final class TitleMenuTests {
             tap(panel,KeyEvent.VK_ESCAPE);
             previewPanel(panel,"pause");
             clickPause(panel,2);
-            previewPanel(panel,"pause-options");
             TitleMenu title=(TitleMenu)read(panel,"titleMenu");
-            boolean music=title.musicEnabled();
-            click(panel,240,150);
-            check(title.musicEnabled()!=music&&read(panel,"mode")==GamePanel.Mode.PAUSED,"Pause Options did not share lobby settings");
+            drag(panel,280,179,259);
+            check(title.settings().music()==34&&read(panel,"mode")==GamePanel.Mode.PAUSED,"Pause drag did not update the shared volume");
+            drag(panel,300,131,510);
+            check(title.settings().master()==100,"Dragging outside the track did not clamp to 100%");
+            click(panel,318,131);
+            previewPanel(panel,"pause-options");
+            tap(panel,KeyEvent.VK_ESCAPE);
+            check(read(panel,"mode")==GamePanel.Mode.PAUSED,"Escape from Options did not return to Pause");
+            clickPause(panel,2);
+            click(panel,240,291);
+            check(read(panel,"mode")==GamePanel.Mode.PLAYING,"Back to Game did not resume play");
             tap(panel,KeyEvent.VK_ESCAPE);
             clickPause(panel,1);
             tap(panel,KeyEvent.VK_ENTER);
             check(read(panel,"player")==player&&read(panel,"mode")==GamePanel.Mode.PAUSED,"Restart did not offer a safe default");
             clickPause(panel,3);
             check(Files.size(save)>0&&read(panel,"mode")==GamePanel.Mode.TITLE,"Save and Quit did not return to the lobby with a checkpoint");
+            check(title.settings().music()==34,"Returning to the title lost the pause volume");
 
             GamePanel relaunched=new GamePanel(null,save);
             startGame(relaunched);
@@ -163,6 +175,15 @@ final class TitleMenuTests {
 
     private static void click(GamePanel panel,int x,int y){
         panel.dispatchEvent(new MouseEvent(panel,MouseEvent.MOUSE_PRESSED,0,0,x*2,y*2,1,false,MouseEvent.BUTTON1));
+        panel.update(1.0/60);
+        panel.dispatchEvent(new MouseEvent(panel,MouseEvent.MOUSE_RELEASED,0,0,x*2,y*2,1,false,MouseEvent.BUTTON1));
+    }
+
+    private static void drag(GamePanel panel,int fromX,int y,int toX){
+        int mask=java.awt.event.InputEvent.BUTTON1_DOWN_MASK;
+        panel.dispatchEvent(new MouseEvent(panel,MouseEvent.MOUSE_PRESSED,0,mask,fromX*2,y*2,1,false,MouseEvent.BUTTON1));
+        panel.dispatchEvent(new MouseEvent(panel,MouseEvent.MOUSE_DRAGGED,0,mask,toX*2,y*2,0,false,MouseEvent.NOBUTTON));
+        panel.dispatchEvent(new MouseEvent(panel,MouseEvent.MOUSE_RELEASED,0,0,toX*2,y*2,1,false,MouseEvent.BUTTON1));
         panel.update(1.0/60);
     }
 

@@ -1,51 +1,39 @@
-/* FILE PURPOSE: TITLE AUDIO | Menu music and confirmation clicks from the supplied assets. */
+/* FILE PURPOSE: TITLE AUDIO | Menu and pause confirmation clicks. */
 import java.awt.GraphicsEnvironment;
 import java.io.BufferedInputStream;
 import java.io.IOException;
 import javax.sound.sampled.AudioInputStream;
 import javax.sound.sampled.AudioSystem;
 import javax.sound.sampled.Clip;
-import javax.sound.sampled.FloatControl;
 import javax.sound.sampled.LineUnavailableException;
 import javax.sound.sampled.UnsupportedAudioFileException;
 
 final class TitleAudio {
-    private Clip music, click;
-    private boolean started, closed, musicRequested;
+    private Clip click;
+    private boolean started, closed;
 
-    synchronized void start(boolean enabled) {
+    synchronized void start() {
         if (started || closed || GraphicsEnvironment.isHeadless()) return;
         started = true;
-        musicRequested = enabled;
         Thread worker = new Thread(this::load, "Agyu title audio");
         worker.setDaemon(true);
         worker.start();
     }
 
     private void load() {
-        Clip theme = open("menu_music.wav", -11);
         Clip feedback = open("click.wav", -9);
         synchronized (this) {
             if (closed) {
-                if (theme != null) theme.close();
                 if (feedback != null) feedback.close();
                 return;
             }
-            music = theme;
             click = feedback;
-            setMusic(musicRequested);
         }
     }
 
-    synchronized void setMusic(boolean enabled) {
-        musicRequested = enabled;
-        if (music == null) return;
-        if (enabled && !music.isRunning()) music.loop(Clip.LOOP_CONTINUOUSLY);
-        if (!enabled && music.isRunning()) music.stop();
-    }
-
-    synchronized void click(boolean enabled) {
-        if (!enabled || click == null) return;
+    synchronized void click(boolean enabled, float master) {
+        if (!enabled || master <= 0 || click == null) return;
+        GameMusic.setGain(click, -9 + AudioSettings.decibels(master));
         click.stop();
         click.setFramePosition(0);
         click.start();
@@ -53,9 +41,8 @@ final class TitleAudio {
 
     synchronized void close() {
         closed = true;
-        if (music != null) music.close();
         if (click != null) click.close();
-        music = click = null;
+        click = null;
     }
 
     private static Clip open(String name, float gain) {
@@ -64,10 +51,7 @@ final class TitleAudio {
              AudioInputStream wav = AudioSystem.getAudioInputStream(raw)) {
             clip = AudioSystem.getClip();
             clip.open(wav);
-            if (clip.isControlSupported(FloatControl.Type.MASTER_GAIN)) {
-                FloatControl volume = (FloatControl) clip.getControl(FloatControl.Type.MASTER_GAIN);
-                volume.setValue(Math.max(volume.getMinimum(), Math.min(gain, volume.getMaximum())));
-            }
+            GameMusic.setGain(clip, gain);
             return clip;
         } catch (IOException | UnsupportedAudioFileException | LineUnavailableException
                 | IllegalArgumentException | SecurityException unavailable) {

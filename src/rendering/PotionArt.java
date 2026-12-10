@@ -3,8 +3,7 @@
  */
 import java.awt.*;
 import java.awt.image.BufferedImage;
-import java.io.*;
-import javax.imageio.ImageIO;
+import java.io.IOException;
 
 /** All decoding and gear icon preparation happen at startup, never during painting. */
 final class PotionArt {
@@ -37,8 +36,8 @@ final class PotionArt {
     }
     // [BLOCK: VALIDATED ASSET IO] PotionArt.read - Require the packed item dimensions expected by the runtime cache.
     private static BufferedImage read(String name,int width,int height)throws IOException {
-        BufferedImage image=ImageIO.read(new File("res/items/"+name+".png"));
-        if(image==null||image.getWidth()!=width||image.getHeight()!=height)throw new IOException("Invalid packed potion art: "+name);
+        BufferedImage image=Assets.readImage("res/items/"+name+".png");
+        if(image.getWidth()!=width||image.getHeight()!=height)throw new IOException("Invalid packed potion art: "+name);
         return image;
     }
     // [BLOCK: ARRAY LOOKUP] PotionArt.icon - Read one cached equipment or potion icon by item type.

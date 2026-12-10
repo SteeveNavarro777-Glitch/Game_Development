@@ -5,14 +5,10 @@ import java.awt.Graphics2D;
 import java.awt.image.BufferedImage;
 import java.io.BufferedReader;
 import java.io.IOException;
-import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
-import java.nio.file.Path;
 import java.util.HashMap;
 import java.util.Map;
-import javax.imageio.ImageIO;
 
 /** Whole-body combat poses and their authored spear-grip anchors, cached at startup. */
 final class CombatBody {
@@ -54,7 +50,7 @@ final class CombatBody {
     static void load()throws IOException{
         Frame[][][] loaded=new Frame[4][SpearAttack.STAGES][PHASES];
         String root="res/player/combat/";
-        try(BufferedReader reader=new BufferedReader(new InputStreamReader(open(root+"frames.csv"),StandardCharsets.UTF_8))){
+        try(BufferedReader reader=new BufferedReader(new InputStreamReader(Assets.openResource(root+"frames.csv"),StandardCharsets.UTF_8))){
             String header=reader.readLine();
             if(header==null)throw new IOException("Empty combat frame manifest");
             Map<String,Integer> columns=new HashMap<>();
@@ -76,9 +72,8 @@ final class CombatBody {
                     String file=value(cells,columns,"file");
                     if(!file.matches("(right|down|up)_[0-5]_[0-3]\\.png"))
                         throw new IOException("Invalid combat frame filename");
-                    BufferedImage image;
-                    try(InputStream input=open(root+file)){image=ImageIO.read(input);}
-                    if(image==null||image.getWidth()!=64||image.getHeight()!=64||!image.getColorModel().hasAlpha())
+                    BufferedImage image=Assets.readImage(root+file);
+                    if(image.getWidth()!=64||image.getHeight()!=64||!image.getColorModel().hasAlpha())
                         throw new IOException("Combat body must be a transparent64px frame: "+file);
                     if(loaded[dir.ordinal()][stage][phase]!=null)throw new IOException("Duplicate combat pose");
                     loaded[dir.ordinal()][stage][phase]=new Frame(image,hx,hy);count++;
@@ -104,10 +99,5 @@ final class CombatBody {
         Integer column=columns.get(name);
         if(column==null||column>=cells.length)throw new IOException("Missing combat manifest column: "+name);
         return cells[column].trim();
-    }
-    // [BLOCK: FUNCTION] CombatBody.open - Handle open for CombatBody.
-    private static InputStream open(String file)throws IOException{
-        InputStream resource=CombatBody.class.getResourceAsStream("/"+file);
-        return resource!=null?resource:Files.newInputStream(Path.of(file));
     }
 }

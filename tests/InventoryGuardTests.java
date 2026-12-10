@@ -100,7 +100,7 @@ public final class InventoryGuardTests {
         click(panel,(int)trade.getCenterX(),(int)trade.getCenterY());
         SmithShop shop=(SmithShop)get(panel,"smithShop");
         check(shop.isOpen()&&!dialogue.open(),"Trade did not open the shop");
-        click(panel,110,120);click(panel,300,120);click(panel,110,200);click(panel,300,200);
+        click(panel,175,171);click(panel,370,171);click(panel,175,261);click(panel,370,261);
         check(player.coins()==startingCoins&&shop.message().contains("INVENTORY"),"Shop clicks did not buy gear with equip guidance");
         tap(panel,KeyEvent.VK_ESCAPE);tap(panel,KeyEvent.VK_I);
         int spear=InventoryScreen.entryIndex(EquipmentLoadout.Gear.SPEAR,EquipmentLoadout.Level.LEGENDARY);

@@ -13,7 +13,7 @@ import java.util.List;
 
 /** The versioned local Continue slot. Transient movement and encounter effects are rebuilt on launch. */
 final class JourneySave {
-    private static final int MAGIC=0x41475955,VERSION=1;
+    private static final int MAGIC=0x41475955,VERSION=2;
     private static final String FILE_NAME="journey.save";
 
     record Hero(double x,double y,Player.Dir facing,int health,double energy,boolean exhausted,double energyDelay,
@@ -37,7 +37,9 @@ final class JourneySave {
         try{stream=Files.newInputStream(target);}
         catch(NoSuchFileException missing){return null;}
         try(DataInputStream in=new DataInputStream(new BufferedInputStream(stream))){
-            if(in.readInt()!=MAGIC||in.readInt()!=VERSION)throw new IOException("Unrecognized journey save format");
+            if(in.readInt()!=MAGIC)throw new IOException("Unrecognized journey save format");
+            int version=in.readInt();
+            if(version<1||version>VERSION)throw new IOException("Unrecognized journey save format");
             Hero hero=readHero(in);
             long seed=in.readLong();
             double elapsed=number(in,1e12),clock=number(in,1e12);
@@ -51,6 +53,11 @@ final class JourneySave {
             int kills=integer(in,0,Integer.MAX_VALUE),ordinary=integer(in,0,kills);
             long nextRaid=in.readLong();
             if(nextRaid<1||nextRaid>1_000_000_000_000L)throw new IOException("Invalid raid schedule");
+            if(version==1){
+                DayNightCycle restored=new DayNightCycle();
+                restored.update(clock);
+                nextRaid=restored.number();
+            }
             List<TerritoryEncounter.Checkpoint> bosses=new ArrayList<>();
             for(BossIdentity ignored:BossIdentity.values())
                 bosses.add(new TerritoryEncounter.Checkpoint(integer(in,0,10_000),integer(in,0,2)));

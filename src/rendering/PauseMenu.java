@@ -26,7 +26,16 @@ final class PauseMenu {
 
     static Rectangle button(int index){return new Rectangle(146,111+index*39,188,30);}
 
+    boolean optionsOpen(){return page==Page.OPTIONS;}
+
     Action update(KeyHandler.Input input,TitleMenu title){
+        if(optionsOpen()){
+            if(input.pressed(KeyHandler.TITLE_MENU)){
+                title.options().close();
+                return Action.SAVE_AND_QUIT;
+            }
+            return optionsResult(title.options().update(input),title);
+        }
         if(input.pressed(KeyHandler.PAUSE))return back(title);
         if(input.pressed(KeyHandler.TITLE_MENU))return Action.SAVE_AND_QUIT;
         boolean across=input.pressed(KeyHandler.MENU_LEFT|KeyHandler.MENU_RIGHT);
@@ -34,19 +43,23 @@ final class PauseMenu {
             selected=Math.floorMod(selected+(input.pressed(KeyHandler.MENU_UP|KeyHandler.MENU_LEFT)?-1:1),page==Page.MAIN?4:2);
             hovered=-1;
         }
-        if(input.pressed(KeyHandler.START)||(page==Page.OPTIONS&&across))return activate(selected,title);
+        if(input.pressed(KeyHandler.START))return activate(selected,title);
         return Action.NONE;
     }
 
-    boolean hover(int x,int y){hovered=targetAt(x,y);return hovered!=-1;}
+    boolean hover(int x,int y,TitleMenu title){
+        if(optionsOpen())return title.options().hover(x,y);
+        hovered=targetAt(x,y);
+        return hovered!=-1;
+    }
     Action click(int x,int y,TitleMenu title){
+        if(optionsOpen())return optionsResult(title.options().click(x,y),title);
         int target=targetAt(x,y);
         if(target==-2)return back(title);
         return target<0?Action.NONE:activate(target,title);
     }
 
     private int targetAt(int x,int y){
-        if(page==Page.OPTIONS)return TitleMenu.settingsTargetAt(x,y);
         if(page==Page.MAIN){
             if(CLOSE.contains(x,y))return -2;
             for(int i=0;i<LABELS.length;i++)if(button(i).contains(x,y))return i;
@@ -54,16 +67,23 @@ final class PauseMenu {
         return -1;
     }
 
+    private Action optionsResult(AudioOptions.Result result,TitleMenu title){
+        if(result==AudioOptions.Result.NONE)return Action.NONE;
+        title.options().close();
+        title.playClick();
+        go(Page.MAIN,2);
+        return result==AudioOptions.Result.RETURN?Action.PLAY:Action.NONE;
+    }
+
     private Action back(TitleMenu title){
         title.playClick();
         if(page==Page.MAIN)return Action.PLAY;
-        go(Page.MAIN,page==Page.OPTIONS?2:1);
+        go(Page.MAIN,1);
         return Action.NONE;
     }
 
     private Action activate(int index,TitleMenu title){
         error=null;
-        if(page==Page.OPTIONS){selected=index;title.toggleSetting(index,false);return Action.NONE;}
         title.playClick();
         if(page==Page.RESTART){
             if(index==0)return Action.RESTART;
@@ -72,7 +92,7 @@ final class PauseMenu {
         return switch(index){
             case 0 -> Action.PLAY;
             case 1 -> {go(Page.RESTART,1);yield Action.NONE;}
-            case 2 -> {go(Page.OPTIONS,0);yield Action.NONE;}
+            case 2 -> {title.options().open();go(Page.OPTIONS,0);yield Action.NONE;}
             default -> Action.SAVE_AND_QUIT;
         };
     }
@@ -86,7 +106,7 @@ final class PauseMenu {
             g.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING,RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
             g.setRenderingHint(RenderingHints.KEY_INTERPOLATION,RenderingHints.VALUE_INTERPOLATION_BILINEAR);
             int focus=hovered>=0?hovered:selected;
-            if(page==Page.OPTIONS){title.drawSettings(g,focus,hovered==-2);return;}
+            if(optionsOpen()){title.options().draw(g,true);return;}
             if(page==Page.RESTART){
                 frame(g,new Rectangle(116,112,248,136),10,false);
                 text(g,"Restart journey?",240,148,TITLE,GOLD);

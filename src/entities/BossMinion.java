@@ -74,6 +74,7 @@ final class BossMinion extends Enemy {
             amount=Math.max(1,amount/2);
         }
         super.damage(amount,fromX,fromY);
+        GameSfx.nearby("minion_hit",x,y);
         if(!alive())shots.clear();
     }
 
@@ -119,6 +120,7 @@ final class BossMinion extends Enemy {
 
     private void strike(Player player,World world){
         enter(Phase.RECOVER);
+        GameSfx.nearby("minion_attack",x,y);
         switch(kind.move){
             case CLEAVE -> {
                 double dx=player.x-x,dy=player.y-y,range=Math.hypot(dx,dy);

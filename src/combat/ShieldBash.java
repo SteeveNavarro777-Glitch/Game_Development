@@ -59,6 +59,7 @@ final class ShieldBash {
         if (!(previous < move.impact && time >= move.impact)) return;
         double radius = move.range * GameScale.AGYU;
         double x = owner.x + dx * radius * .50, y = owner.y + dy * radius * .50;
+        GameSfx.play(GameSfx.tier(level)+"_shield_bash_01");
         if (level == EquipmentLoadout.Level.BASIC)
             Fx.burst(x, y - 13 * GameScale.AGYU, move.color, stage == 0 ? 6 : 12, 67, .23, 0, 1);
         else

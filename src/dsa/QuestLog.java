@@ -32,10 +32,10 @@ public final class QuestLog {
     // [BLOCK: FUNCTION] QuestLog.QuestLog - Initialize QuestLog state.
     public QuestLog() {
         for (BossIdentity boss : BossIdentity.values()) {
-            quests.put(boss.questId, new Quest("Defeat " + boss.name() + " in Clearing " + (boss.ordinal() + 1)));
+            quests.put(boss.questId, new Quest("Defeat " + boss.name()));
         }
         quests.put("forest", new Quest("Protect the forest", BOSSES));
-        record("Find BUGTA, BAYLAN and BAGANI in the three forest clearings.");
+        record("Enter the three forest portals to face BUGTA, BAYLAN and BAGANI.");
     }
     // [BLOCK: DSA: PREREQUISITE GRAPH] QuestLog.ready - Check that every required quest is complete before unlocking a quest.
     public boolean ready(String id) {

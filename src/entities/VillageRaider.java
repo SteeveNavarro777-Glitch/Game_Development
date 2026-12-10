@@ -15,6 +15,7 @@ final class VillageRaider extends Enemy {
     private double windup, recovery, fade, aimRefresh, gateAttack;
     private VillageRoute.Spot destination;
     private boolean crossed, moving;
+    private final FootstepSound footsteps=new FootstepSound();
 
     VillageRaider(VillageRoute.Spot start, Palisade.Gate gate, double lane, Npc resident, VillageGuard[] guards) {
         super(start.x(), start.y(), 8, -5);
@@ -28,8 +29,18 @@ final class VillageRaider extends Enemy {
     VillageRoute.Spot position() { return new VillageRoute.Spot(x, y); }
     boolean atGate() { return alive() && outside.distance(x, y) < 6; }
     boolean insideGate() { return gate.inwardDistance(x, y) >= 45; }
+    @Override public void damage(int amount,double fromX,double fromY){
+        int previous=health();
+        super.damage(amount,fromX,fromY);
+        soundDamage(previous);
+    }
+    private void soundDamage(int previous){
+        if(health()<previous)GameSfx.nearbyVariant(alive()?"wolf_hurt":"wolf_defeat",2,x,y);
+    }
     void hitByGuard(double fromX, double fromY) {
+        int previous=health();
         applyDamage(4, fromX, fromY, false);
+        soundDamage(previous);
         windup = 0;
         recovery = .35;
     }
@@ -60,6 +71,8 @@ final class VillageRaider extends Enemy {
                 face(gate.closed.getCenterX(),gate.closed.getCenterY());
                 if (gateAttack<=0) {
                     gateAttack=.64;
+                    GameSfx.nearby("raid_gate_pound",x,y);
+                    ForestAudio.play(ForestAudio.Cue.WOLF_ATTACK, x, y, player);
                     Fx.burst(x+gate.inwardX*12,y+gate.inwardY*12-8,0xAD8055,4,28,.34,35,2);
                 }
                 return;
@@ -82,6 +95,7 @@ final class VillageRaider extends Enemy {
         if (windup > 0) {
             windup -= dt;
             if (windup <= 0) {
+                ForestAudio.play(ForestAudio.Cue.WOLF_ATTACK, x, y, player);
                 if (guard != null) guard.blockRaidBite();
                 else if (bitePlayer) player.damage(contactDamage(), x, y);
                 else if (biteResident) {
@@ -121,7 +135,9 @@ final class VillageRaider extends Enemy {
         face(next.x(), next.y());
         double beforeX = x, beforeY = y;
         moveThroughWorld((next.x()-x)*travel/distance, (next.y()-y)*travel/distance, world);
-        moving = Math.hypot(x-beforeX, y-beforeY) > .01;
+        double traveled = Math.hypot(x-beforeX, y-beforeY);
+        moving = traveled > .01;
+        if(moving)footsteps.actor("wolf_step",traveled,27,x,y);
         if (!moving) route.obstructed();
     }
 

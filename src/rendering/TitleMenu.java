@@ -22,9 +22,6 @@ final class TitleMenu {
     private static final Font DETAIL = new Font(Font.MONOSPACED, Font.PLAIN, 10);
     private static final Rectangle INFO = new Rectangle(16, 60, 448, 230);
     private static final Rectangle INFO_BACK = new Rectangle(47, 87, 30, 37);
-    private static final Rectangle SETTINGS = new Rectangle(103, 39, 274, 275);
-    private static final Rectangle SETTINGS_BACK = new Rectangle(138, 70, 33, 42);
-    private static final Rectangle[] TOGGLES = {new Rectangle(202, 131, 76, 38), new Rectangle(202, 206, 76, 38)};
     private static final Rectangle EXIT = new Rectangle(24, 75, 432, 210);
     private static final Rectangle EXIT_BACK = new Rectangle(55, 88, 28, 37);
     private static final Rectangle[] EXIT_OPTIONS = {new Rectangle(125, 215, 94, 25), new Rectangle(262, 215, 94, 25)};
@@ -42,35 +39,38 @@ final class TitleMenu {
 
     private final Artwork art;
     private final TitleAudio audio = new TitleAudio();
+    private final AudioSettings settings;
+    private final AudioOptions options;
     private Page page = Page.MAIN;
     private int selected, hovered = -1, nextTip, loadingTip;
-    private boolean canContinue, musicEnabled = true, soundEnabled = true;
+    private boolean canContinue;
     private String saveNotice;
     private final TitleAnimation backgroundAnimation;
     private double backgroundTime;
     private double animationTime;
 
     TitleMenu() throws IOException {
-        this(null);
+        this(null, new AudioSettings());
     }
 
-    TitleMenu(TitleAnimation backgroundAnimation) throws IOException {
+    TitleMenu(TitleAnimation backgroundAnimation, AudioSettings settings) throws IOException {
         art = Artwork.get();
+        this.settings = settings;
+        options = new AudioOptions(settings);
         this.backgroundAnimation = backgroundAnimation;
     }
 
     void open(boolean resumable) {
         canContinue = resumable;
         go(Page.MAIN, resumable ? 1 : 0);
-        audio.setMusic(musicEnabled);
     }
 
-    void startAudio() { audio.start(musicEnabled); }
-    void stopAudio() { audio.close(); }
-    void leave() { audio.setMusic(false); }
+    void startAudio() { settings.applyEffects(); audio.start(); }
+    void stopAudio() { options.close(); audio.close(); }
     boolean canContinue() { return canContinue; }
-    boolean musicEnabled() { return musicEnabled; }
-    boolean soundEnabled() { return soundEnabled; }
+    AudioSettings settings() { return settings; }
+    AudioOptions options() { return options; }
+    boolean settingsOpen() { return page == Page.SETTINGS; }
     void saveNotice(String notice){saveNotice=notice;}
 
     void beginLoading() {
@@ -82,6 +82,7 @@ final class TitleMenu {
         animationTime += Math.max(0, dt);
         backgroundTime += Math.max(0, dt);
         if (page == Page.LOADING) return Action.NONE;
+        if (settingsOpen()) return options.update(input) == AudioOptions.Result.NONE ? Action.NONE : back();
         if (input.pressed(KeyHandler.PAUSE) && page != Page.MAIN) return back();
 
         boolean up = input.pressed(KeyHandler.MENU_UP), down = input.pressed(KeyHandler.MENU_DOWN);
@@ -96,10 +97,6 @@ final class TitleMenu {
                     hovered = -1;
                 }
                 return enter ? activateMain(selected) : Action.NONE;
-            case SETTINGS:
-                if (up || down) { selected = 1 - selected; hovered = -1; }
-                if (across || enter) toggleSetting(selected,true);
-                break;
             case EXIT_CONFIRM:
                 if (across) { selected = 1 - selected; hovered = -1; }
                 if (enter) return confirmExit(selected);
@@ -114,17 +111,18 @@ final class TitleMenu {
     }
 
     int hover(int x, int y) {
+        if (settingsOpen()) return options.hover(x, y) ? Cursor.HAND_CURSOR : Cursor.DEFAULT_CURSOR;
         hovered = targetAt(x, y);
         return hovered == -1 ? Cursor.DEFAULT_CURSOR : Cursor.HAND_CURSOR;
     }
 
     Action click(int x, int y) {
+        if (settingsOpen()) return options.click(x, y) == AudioOptions.Result.NONE ? Action.NONE : back();
         int target = targetAt(x, y);
         if (target == -1) return Action.NONE;
         if (target == -2) return back();
         return switch (page) {
             case MAIN -> activateMain(target);
-            case SETTINGS -> { selected = target; toggleSetting(target,true); yield Action.NONE; }
             case EXIT_CONFIRM -> confirmExit(target);
             default -> Action.NONE;
         };
@@ -135,7 +133,6 @@ final class TitleMenu {
         if (back != null && back.contains(x, y)) return -2;
         Rectangle[] choices = switch (page) {
             case MAIN -> BUTTONS;
-            case SETTINGS -> TOGGLES;
             case EXIT_CONFIRM -> EXIT_OPTIONS;
             default -> null;
         };
@@ -150,7 +147,6 @@ final class TitleMenu {
 
     private Rectangle backBounds() {
         return switch (page) {
-            case SETTINGS -> SETTINGS_BACK;
             case HOW_TO_PLAY, CREDITS -> INFO_BACK;
             case EXIT_CONFIRM -> EXIT_BACK;
             default -> null;
@@ -159,49 +155,33 @@ final class TitleMenu {
 
     private Action activateMain(int index) {
         if (index == 1 && !canContinue) return Action.NONE;
-        audio.click(soundEnabled);
+        playClick();
         return switch (index) {
             case 0 -> Action.NEW_GAME;
             case 1 -> Action.CONTINUE;
-            case 2 -> { go(Page.SETTINGS, 0); yield Action.NONE; }
+            case 2 -> { options.open(); go(Page.SETTINGS, 0); yield Action.NONE; }
             case 3 -> { go(Page.HOW_TO_PLAY, 0); yield Action.NONE; }
             case 4 -> { go(Page.CREDITS, 0); yield Action.NONE; }
             default -> { go(Page.EXIT_CONFIRM, 1); yield Action.NONE; }
         };
     }
 
-    static int settingsTargetAt(int x,int y){
-        if(SETTINGS_BACK.contains(x,y))return -2;
-        for(int i=0;i<TOGGLES.length;i++)if(TOGGLES[i].contains(x,y))return i;
-        return -1;
-    }
-
-    void playClick(){audio.click(soundEnabled);}
-
-    void toggleSetting(int index,boolean inLobby) {
-        if (index == 0) {
-            musicEnabled = !musicEnabled;
-            audio.setMusic(inLobby&&musicEnabled);
-        } else {
-            soundEnabled = !soundEnabled;
-            ForestAudio.setEnabled(soundEnabled);
-        }
-        audio.click(soundEnabled);
-    }
+    void playClick(){audio.click(settings.effects(), settings.masterGain());}
 
     private Action confirmExit(int choice) {
         if (choice == 1) return back();
-        audio.click(soundEnabled);
+        playClick();
         return Action.EXIT;
     }
 
     private Action back() {
-        audio.click(soundEnabled);
+        playClick();
         open(canContinue);
         return Action.NONE;
     }
 
     private void go(Page next, int selection) {
+        if (settingsOpen() && next != Page.SETTINGS) options.close();
         page = next;
         selected = selection;
         hovered = -1;
@@ -225,7 +205,7 @@ final class TitleMenu {
         g.setColor(new Color(3, 7, 13, 194));
         g.fillRect(0, 0, WIDTH, HEIGHT);
         switch (page) {
-            case SETTINGS -> drawSettings(g,hovered>=0?hovered:selected,false);
+            case SETTINGS -> options.draw(g, false);
             case HOW_TO_PLAY -> drawControls(g);
             case CREDITS -> drawCredits(g);
             case EXIT_CONFIRM -> {
@@ -250,18 +230,6 @@ final class TitleMenu {
             focus(g, BUTTONS[hovered >= 0 ? hovered : selected], 14, 5);
             if(saveNotice!=null)center(g,saveNotice,WIDTH/2,352,DETAIL,GOLD);
         }
-    }
-
-    void drawSettings(Graphics2D g,int focused,boolean backFocused) {
-        image(g, art.settings, SETTINGS);
-        boolean[] states = {musicEnabled, soundEnabled};
-        for (int i = 0; i < TOGGLES.length; i++) {
-            Rectangle toggle = TOGGLES[i];
-            image(g, art.toggles[i][states[i] ? 1 : 0], toggle);
-            center(g, states[i] ? "ON" : "OFF", toggle.x + (states[i] ? 50 : 25), toggle.y + 23,
-                    LABEL, i == focused ? GOLD : CREAM);
-        }
-        if(backFocused)focus(g,SETTINGS_BACK,2,2);
     }
 
     private void drawControls(Graphics2D g) {
@@ -324,7 +292,6 @@ final class TitleMenu {
         final BufferedImage grove = read("grove.jpg", 960, 720, true);
         final BufferedImage loading = read("loading.jpg", 960, 720, true);
         final BufferedImage logo = read("logo.png", 534, 278, false);
-        final BufferedImage settings = read("settings_panel.png", 548, 550, false);
         final BufferedImage howTo = read("howto_panel.png", 896, 460, false);
         final BufferedImage credits = read("credits_panel.png", 896, 460, false);
         final BufferedImage exit = read("exit_panel.png", 864, 420, false);
@@ -332,11 +299,6 @@ final class TitleMenu {
         final BufferedImage[] labels = frames("loading_label", 3, 848, 70);
         final BufferedImage[] tips = frames("loading_tip", 3, 864, 82);
         final BufferedImage[] run = frames("run", 6, 276, 276);
-        final BufferedImage[][] toggles = {
-            {read("switch_music_off.png", 152, 76, false), read("switch_music_on.png", 152, 76, false)},
-            {read("switch_sound_off.png", 152, 76, false), read("switch_sound_on.png", 152, 76, false)}
-        };
-
         private Artwork() throws IOException { }
 
         static synchronized Artwork get() throws IOException {

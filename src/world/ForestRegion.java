@@ -54,7 +54,7 @@ final class ForestRegion {
         }
         for(Point camp:camps)clearing(camp.x,camp.y,3,3);
         for(Arena arena:arenas){
-            clearing(arena.c(),arena.r(),arena.rx(),arena.ry());
+            clearing(arena.c(),arena.r(),4,4);
             for(int dy=-15;dy<=15;dy++)for(int dx=-16;dx<=16;dx++)
                 if(dx*dx/256.0+dy*dy/225.0<=1)biomes[arena.r()+dy][arena.c()+dx]=arena.biome();
             for(int x:new int[]{-64,64})for(int y:new int[]{-64,64})
@@ -94,20 +94,10 @@ final class ForestRegion {
             if(pillar.x()>cx-36&&pillar.x()<cx+width+36&&pillar.y()>cy-12&&pillar.y()<cy+height+64)target.add(pillar);
     }
 
-    void drawShrines(Graphics2D g,int cx,int cy,int width,int height){
-        for(Arena arena:arenas){
-            int x=(int)arena.x()-cx-108,y=(int)arena.y()-cy-71;
-            for(int i=0;i<4;i++){
-                int fx=x+112+(i<2?-156:137),fy=y+54+(i%2==0?-120:123);
-                if(fx+96>=0&&fy+54>=0&&fx<width&&fy<height)g.drawImage(arena.biome().feature,fx,fy,null);
-            }
-            if(x+216>=0&&y+164>=0&&x<width&&y<height)g.drawImage(arena.biome().floor,x,y,null);
-        }
-    }
-
     boolean nearEncounter(double x,double y){
+        if(y>=World.OVERWORLD_ROWS*World.T)return TankPortal.roomIndex(x,y)>=0;
         for(Arena arena:arenas){
-            double dx=(x-arena.x())/((arena.rx()+3)*World.T),dy=(y-arena.y())/((arena.ry()+3)*World.T);
+            double dx=(x-arena.x())/(7*World.T),dy=(y-arena.y())/(7*World.T);
             if(dx*dx+dy*dy<1)return true;
         }
         return false;

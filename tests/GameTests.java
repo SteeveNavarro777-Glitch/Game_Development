@@ -91,6 +91,8 @@ public final class GameTests {
         checks += EquipmentTests.run();
         checks += SmithShopTests.run();
         checks += TitleMenuTests.run();
+        checks += GameAudioTests.run();
+        checks += GameSfxTests.run();
         checks += PresentationTests.run();
         checks += SpearCarryTests.run();
         checks += InventoryGuardTests.run();
@@ -109,6 +111,10 @@ public final class GameTests {
         checks += VillageNightTests.run();
         checks += GuardVisualTests.run();
         testSession();
+        PortalIsolationTests.main(new String[0]);
+        TankSmoothTests.main(new String[0]);
+        MageArcaneTests.main(new String[0]);
+        FighterSmoothTests.main(new String[0]);
         System.out.println("PASS: "+checks+" checks. Indexed solid checks in 20,000 queries: "+indexedChecks);
     }
     // [BLOCK: TEST HELPER] GameTests.testNavigationEdges - Handle test navigation edges for GameTests.

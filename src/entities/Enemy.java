@@ -51,7 +51,9 @@ public abstract class Enemy implements Drawable, Damageable {
     // [BLOCK: OOP DEFAULT REWARD] Enemy.coinReward - Scale ordinary enemy rewards from immutable maximum health.
     int coinReward(){return maximum;}
     // [BLOCK: NIGHT POWER] Enemy.refreshNightPower - Apply the current outdoor night state without altering health, maximum health or rewards.
-    final void refreshNightPower(World world){empowered=alive()&&world.dayNight.night()&&world.forest.contains(x,y);}
+    final void refreshNightPower(World world){
+        empowered=alive()&&world.dayNight.night()&&(world.forest.contains(x,y)||TankPortal.roomIndex(x,y)>=0);
+    }
     // [BLOCK: ENCAPSULATION] Enemy.nightEmpowered - Read whether this living actor currently receives the outdoor night bonus.
     final boolean nightEmpowered(){return empowered;}
     // [BLOCK: PURSUIT MODIFIER] Enemy.pursuitMultiplier - Raise ordinary movement and boss pursuit by twenty-five percent at night.

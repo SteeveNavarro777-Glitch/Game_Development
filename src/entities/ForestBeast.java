@@ -17,7 +17,8 @@ abstract class ForestBeast extends Enemy {
     private State phase=State.ROAM;
     protected Player.Dir direction=Player.Dir.DOWN;
     private double clock,cooldown=.6,aimX,aimY=1,dustTime;
-    private boolean moving,hit;
+    private boolean moving,hit,attackSoundPlayed;
+    private final FootstepSound footsteps=new FootstepSound();
     // [BLOCK: SPECIALIZED CONSTRUCTION] ForestBeast.ForestBeast - Construct shared wildlife health, home position and a two-tile circular patrol.
     protected ForestBeast(double x,double y,int health,int group){super(x,y,health,group,2);homeX=x;homeY=y;}
     // [BLOCK: OOP ABSTRACTION] ForestBeast.kind - Require each wildlife subtype to select its supplied artwork.
@@ -51,6 +52,7 @@ abstract class ForestBeast extends Enemy {
     @Override Rectangle2D.Double hurtBox(){return new Rectangle2D.Double(x-15*scale(),y-24*scale(),30*scale(),24*scale());}
     // [BLOCK: ENCAPSULATION] ForestBeast.state - Expose the attack phase for focused behavior checks.
     final State state(){return phase;}
+    final boolean walking(){return alive()&&phase==State.ROAM&&moving;}
     // [BLOCK: ENCAPSULATION] ForestBeast.facing - Expose the cached animation direction.
     final Player.Dir facing(){return direction;}
     // [BLOCK: COMPLETE DEATH ANIMATION] ForestBeast.removable - Keep the corpse through all five supplied death poses before removing it.
@@ -58,6 +60,10 @@ abstract class ForestBeast extends Enemy {
     // [BLOCK: INTERRUPTIBLE COMBAT] ForestBeast.damage - Interrupt a living creature's charge when Agyu lands a spear hit.
     @Override public void damage(int amount,double fromX,double fromY){
         if(amount<=0||!alive())return;super.damage(amount,fromX,fromY);
+        if(GameSfx.active()){
+            String type=kind().name().toLowerCase(java.util.Locale.ROOT);
+            GameSfx.nearbyVariant(type+(alive()?"_hurt":"_defeat"),2,x,y);
+        }
         phase=State.RECOVER;clock=0;cooldown=recoveryDuration()+.4;hit=true;
     }
     // [BLOCK: DIRECTION SELECTION] ForestBeast.face - Select front/back/side art from actual motion or a committed attack vector.
@@ -78,7 +84,12 @@ abstract class ForestBeast extends Enemy {
         cooldown=Math.max(0,cooldown-dt);
         if(!alive()||phase==State.ROAM){
             double oldX=x,oldY=y;super.update(dt,player,world,flow);
-            moving=Math.hypot(x-oldX,y-oldY)>.01;
+            double traveled=Math.hypot(x-oldX,y-oldY);
+            moving=traveled>.01;
+            if(alive()&&moving&&kind()!=WildlifeArt.Kind.BOAR){
+                String cue=kind()==WildlifeArt.Kind.WOLF?"wolf_step":"sigbin_step";
+                footsteps.actor(cue,traveled,27,x,y);
+            }
             if(moving)face(x-oldX,y-oldY);
             if(alive()&&charges()&&cooldown==0&&speed()>0&&mayPursue(player,world)&&Math.hypot(player.x-x,player.y-y)<=attackRange()&&clearLine(player,world)){
                 double dx=player.x-x,dy=player.y-y,length=Math.hypot(dx,dy);
@@ -91,14 +102,26 @@ abstract class ForestBeast extends Enemy {
         moveThroughWorld(kbx*dt,kby*dt,world);kbx*=Math.exp(-8*dt);kby*=Math.exp(-8*dt);
         if((phase==State.WINDUP||phase==State.CHARGE)&&(!player.alive()||!world.forest.contains(player.x,player.y))){phase=State.RECOVER;clock=0;cooldown=1;}
         switch(phase){
-            case WINDUP->{if(clock>=warningDuration()){phase=State.CHARGE;clock=0;dustTime=0;}}
+            case WINDUP->{
+                if(clock>=warningDuration()){
+                    phase=State.CHARGE;clock=0;dustTime=0;attackSoundPlayed=false;
+                    ForestAudio.Cue cue=switch(kind()){
+                        case BOAR->ForestAudio.Cue.BOAR_ATTACK;
+                        case SIGBIN->ForestAudio.Cue.SIGBIN_ATTACK;
+                        case WOLF->ForestAudio.Cue.WOLF_JUMP;
+                    };
+                    ForestAudio.play(cue,x,y,player);
+                }
+            }
             case CHARGE->{
+                if(clock>=strikeDuration()*.6)playWolfAttack(player);
                 double elapsed=Math.min(dt,Math.max(0,strikeDuration()-(clock-dt)));
                 int steps=Math.max(1,(int)Math.ceil(attackSpeed()*elapsed/3));double step=attackSpeed()*elapsed/steps;
                 for(int i=0;i<steps&&phase==State.CHARGE;i++){
                     double oldX=x,oldY=y;moveThroughWorld(aimX*step,aimY*step,world);
                     if(Math.hypot(x-oldX,y-oldY)<step*.5){phase=State.RECOVER;clock=0;cooldown=1.2;break;}
                     if(!hit&&feetBox().intersects(player.feetBox())&&!player.airborne()){
+                        playWolfAttack(player);
                         hit=true;boolean blocked=player.blocksFrom(oldX,oldY);player.damage(attackDamage(contactDamage()),oldX,oldY);
                         if(blocked){phase=State.RECOVER;clock=0;cooldown=1.2;kbx=-aimX*90;kby=-aimY*90;break;}
                     }
@@ -110,6 +133,11 @@ abstract class ForestBeast extends Enemy {
             default->{}
         }
         refreshNightPower(world);
+    }
+    private void playWolfAttack(Player player){
+        if(kind()!=WildlifeArt.Kind.WOLF||attackSoundPlayed)return;
+        attackSoundPlayed=true;
+        ForestAudio.play(ForestAudio.Cue.WOLF_ATTACK,x,y,player);
     }
     // [BLOCK: GROUND WARNING] ForestBeast.drawGround - Draw the committed charge lane below actors without an attack instruction panel.
     final void drawGround(Graphics2D target,int cx,int cy,double alpha){

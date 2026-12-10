@@ -54,7 +54,9 @@ public final class BoarTests {
         ForestEncounters forest=new ForestEncounters(world,7);List<Enemy> enemies=new ArrayList<>();forest.populate(enemies);
         check(enemies.stream().filter(e->e instanceof WildBoar).count()==forest.capacity(),"The randomized boar herd capacity is incorrect");
         check(enemies.stream().filter(e->e instanceof ArenaBoss).count()==3,"Boar replacement removed a villain");
-        for(Enemy enemy:enemies)check(world.forest.contains(enemy.x,enemy.y)&&!world.blocked(enemy.feetBox()),"Forest wildlife spawned indoors or in a solid");
+        for(Enemy enemy:enemies)if(enemy instanceof WildBoar){
+            check(world.forest.contains(enemy.x,enemy.y)&&!world.blocked(enemy.feetBox()),"Forest wildlife spawned indoors or in a solid");
+        }
         enemies.forEach(e->e.damage(10000,0,0));enemies.clear();Fx.clear();
         forest.update(26,ForestRevisionTests.observer(world,forest.herds()),enemies);
         check(enemies.size()==forest.capacity()&&enemies.stream().allMatch(e->e instanceof WildBoar),"Ambient respawn retained an old enemy type or revived mission guards");

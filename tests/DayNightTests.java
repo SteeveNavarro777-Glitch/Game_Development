@@ -87,18 +87,18 @@ public final class DayNightTests {
             until(night,victim,world,b->victim.health()<5,400);
             check(5-victim.health()==damage+1&&night.attackDamage(0)==0,"Boss night damage is missing or introduces contact damage");
         }
-        phase(world,true);TankBoss tank=new TankBoss(world.forest.arenas().get(0));Player guard=new Player(tank.x+65,tank.y);guard.state=Player.State.GUARD;guard.dir=Player.Dir.LEFT;
+        phase(world,true);TankBoss tank=new TankBoss(TankPortal.ROOMS[0]);Player guard=new Player(tank.x+65,tank.y);guard.state=Player.State.GUARD;guard.dir=Player.Dir.LEFT;
         until(tank,guard,world,b->b.state()==ArenaBoss.State.RECOVER,300);check(guard.health()==5,"Night damage bypasses a frontal shield");
-        TankBoss evade=new TankBoss(world.forest.arenas().get(0));Player dash=new Player(evade.x+65,evade.y);dash.dir=Player.Dir.RIGHT;
+        TankBoss evade=new TankBoss(TankPortal.ROOMS[0]);Player dash=new Player(evade.x+65,evade.y);dash.dir=Player.Dir.RIGHT;
         until(evade,dash,world,b->b.state()==ArenaBoss.State.STRIKE,300);
         dash.update(DT,new KeyHandler.Input(false,false,false,false,false,false,KeyHandler.DASH),world,List.of());
         check(dash.dashing()&&close(dash.energy(),75),"Night dash fixture did not use the real energy/input path");
-        for(int i=0;i<35;i++){dash.update(DT,NONE,world,List.of());evade.update(DT,dash,world,null);Fx.clear();}
+        for(int i=0;i<45;i++){dash.update(DT,NONE,world,List.of());evade.update(DT,dash,world,null);Fx.clear();}
         check(dash.health()==5,"Night attack bypasses a real dash evade");
 
     }
     // [BLOCK: ENCOUNTER FACTORY] DayNightTests.boss - Build a fresh concrete villain in its real clearing.
-    private static ArenaBoss boss(World world,int id){ForestRegion.Arena a=world.forest.arenas().get(id-1);return switch(id){case 1->new TankBoss(a);case 2->new MageBoss(a);default->new FighterBoss(a);};}
+    private static ArenaBoss boss(World world,int id){ForestRegion.Arena a=TankPortal.ROOMS[id-1];return switch(id){case 1->new TankBoss(a);case 2->new MageBoss(a);default->new FighterBoss(a);};}
     // [BLOCK: WARNING QUERY] DayNightTests.warningDuration - Inspect an existing private timing value without modifying attack policy.
     private static double warningDuration(ArenaBoss boss)throws Exception{return (double)getFrom(ArenaBoss.class,boss,"warnDuration");}
     // [BLOCK: NIGHT SPAWNS] DayNightTests.spawns - Verify freshly populated and replenished outdoor enemies inherit the current phase once.

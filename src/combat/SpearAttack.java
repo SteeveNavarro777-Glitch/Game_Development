@@ -295,6 +295,14 @@ public final class SpearAttack {
 
     // [BLOCK: COMBAT COLLISION] Sample the actual pole in the active window and enforce the per-strike hit limit.
     void update(Player owner, double previous, double current, List<Enemy> enemies) {
+        if (GameSfx.active() && previous < move.start && current >= move.start) {
+            String tier = GameSfx.tier(level);
+            String sound;
+            if (java.util.concurrent.ThreadLocalRandom.current().nextBoolean()) sound = tier + "_combo_0" + (stage + 1);
+            else if (stage == CHAINS[level.ordinal()].length - 1) sound = tier + "_finisher_01";
+            else sound = GameSfx.variant(tier + (move.shape.thrusts() ? "_thrust" : "_swing"), 2);
+            GameSfx.play(sound);
+        }
         double from = Math.max(move.start, previous), to = Math.min(move.end, current);
         if (to >= from && !enemies.isEmpty()) {
             int samples = Math.max(1, (int) Math.ceil((to - from) / .003));
@@ -336,7 +344,10 @@ public final class SpearAttack {
                     box.getWidth() + padding * 2, box.getHeight() + padding * 2);
             if (!box.intersectsLine(ax, ay, bx, by)) continue;
             struck.add(enemy);
+            int health = enemy.health();
             enemy.damage(owner.spearDamage(move.damage), owner.x, owner.y);
+            if (GameSfx.active() && enemy.health() < health)
+                GameSfx.nearbyVariant(GameSfx.tier(level) + "_hit", 2, enemy.x, enemy.y);
             enemy.kbx *= move.knockback;
             enemy.kby *= move.knockback;
             ComboEffects.hit(move.shape.body, enemy.x, enemy.y - 8, move.color, level);

@@ -112,11 +112,21 @@ final class Npc implements Drawable {
         face(player.x-x,player.y-y);
     }
     // [BLOCK: NPC: COMPOSITION / GRAPH ROUTES] Npc.update - Advance work, conversation and collision-safe circular patrol movement.
+    private final FootstepSound footsteps=new FootstepSound();
+    private double hammerWait=.5;
+
     void update(double dt,World world){
         if(dt<=0||!Double.isFinite(dt))return;
         animationTime+=dt;
         if(home!=null&&updateRoutine(dt,world))return;
-        if(stationaryWorker()){action=Action.WORK;return;}
+        if(stationaryWorker()){
+            action=Action.WORK;
+            if(role==Role.SMITH){
+                hammerWait-=dt;
+                if(hammerWait<=0){hammerWait=1.28;GameSfx.nearbyVariant("smith_hammer",3,x,y);}
+            }
+            return;
+        }
         action=Action.IDLE;
         if(patrol.size()==0)return;
         if(waitTime>0){waitTime=Math.max(0,waitTime-dt);return;}
@@ -173,6 +183,7 @@ final class Npc implements Drawable {
     private void changeDoorwayState(Routine next){
         routine=next;
         doorTime=0;
+        GameSfx.nearby("house_door_open",home.doorX(),home.doorY());
         dir=next==Routine.ENTERING?Player.Dir.UP:Player.Dir.DOWN;
     }
 
@@ -192,11 +203,13 @@ final class Npc implements Drawable {
         }else if(end.distance(x,y)>.1){
             walkToward(dt,world,end,44,home);
         }else{
+            if(doorTime<DOOR_SECONDS*2&&home.doorProgress()==1)GameSfx.nearby("house_door_close",home.doorX(),home.doorY());
             doorTime+=dt;
             home.doorProgress(Math.max(0,2-doorTime/DOOR_SECONDS));
             if(doorTime>=2*DOOR_SECONDS){
                 routine=entering?Routine.INSIDE:Routine.WORKWARD;
                 home.sheltered(entering);
+                GameSfx.nearby("house_door_latch",home.doorX(),home.doorY());
             }
         }
     }
@@ -222,8 +235,10 @@ final class Npc implements Drawable {
     }
     private boolean move(double mx,double my,World world,World.Building doorway){
         boolean clear=true;
+        double oldX=x,oldY=y;
         x+=mx;if(world.blocked(feetBox(),doorway)){x-=mx;clear=false;}
         y+=my;if(world.blocked(feetBox(),doorway)){y-=my;clear=false;}
+        if(GameSfx.active())footsteps.actor("villager_step",Math.hypot(x-oldX,y-oldY),22,x,y);
         return clear;
     }
     // [BLOCK: FUNCTION] Npc.feetBox - Handle feet box for Npc.

@@ -30,7 +30,8 @@ public final class World {
         {7,29,0},{20,30,2},{25,29,0},{39,29,4},{58,29,1},
         {7,41,2},{19,43,5},{36,43,0},{43,42,3},{59,43,6}
     });
-    final int cols=192,rows=160;
+    static final int OVERWORLD_ROWS=160;
+    final int cols=192,rows=OVERWORLD_ROWS;
     // [SECTION: DSA - 2D ARRAYS] Tile type and visual variant at each row/column.
     final int[][] tile = new int[rows][cols], variant = new int[rows][cols];
     final Palisade palisade;
@@ -176,7 +177,10 @@ public final class World {
         if(!player.alive()||player.airborne()||player.dashing()||player.state==Player.State.HURT||player.state==Player.State.ATTACK)return false;
         Palisade.Gate gate=palisade.nearest(player.x,player.y);if(gate==null)return false;
         if(gate.open()&&(gate.occupied(player,enemies,npcs)||(watch!=null&&watch.guardsAtLeaf(gate)))){gate.refuse();return true;}
-        toggleGate(gate);return true;
+        toggleGate(gate);
+        GameSfx.play(gate.open()?"gate_open":"gate_close");
+        GameSfx.play("gate_latch");
+        return true;
     }
     void toggleGate(Palisade.Gate gate){
         gate.toggle();
@@ -336,6 +340,7 @@ public final class World {
     // [BLOCK: COLLISION: INDEXED SEARCH] World.blocked - Query solid terrain and nearby bucket colliders.
     boolean blocked(Rectangle2D box){return blocked(box,null);}
     boolean blocked(Rectangle2D box,Building doorway) {
+        if(box.getMinY()>=rows*T)return !TankPortal.onFloor(box);
         int c0=col(box.getMinX()),c1=col(Math.nextDown(box.getMaxX()));
         int r0=row(box.getMinY()),r1=row(Math.nextDown(box.getMaxY()));
         for(int r=r0;r<=r1;r++)for(int c=c0;c<=c1;c++){
@@ -349,6 +354,7 @@ public final class World {
     }
     // [BLOCK: VERIFICATION: REFERENCE SEARCH] World.blockedBruteForce - Check every obstacle for comparison with the spatial index.
     boolean blockedBruteForce(Rectangle2D box) {
+        if(box.getMinY()>=rows*T)return !TankPortal.onFloor(box);
         for(int r=row(box.getMinY());r<=row(Math.nextDown(box.getMaxY()));r++)
             for(int c=col(box.getMinX());c<=col(Math.nextDown(box.getMaxX()));c++)
                 if(solidTile(c,r))return true;
@@ -392,7 +398,6 @@ public final class World {
                 if(d[0]<0)g.fillRect(x,y,thick,T);if(d[0]>0)g.fillRect(x+T-thick,y,thick,T);
             }
         }
-        forest.drawShrines(g,cx,cy,vw,vh);
         for(FarmPlot garden:gardens)if(garden.bounds.intersects(cx,cy,vw,vh))garden.draw(g,cx,cy);
 
     }

@@ -1,11 +1,8 @@
 import java.awt.Graphics2D;
 import java.awt.RenderingHints;
 import java.awt.image.BufferedImage;
-import java.io.File;
 import java.io.IOException;
-import java.io.InputStream;
 import java.util.ArrayDeque;
-import javax.imageio.ImageIO;
 
 /** Extracts the four supplied Rare/Legendary spear and shield shop icons. */
 final class SmithShopArt {
@@ -47,14 +44,8 @@ final class SmithShopArt {
     }
 
     private static BufferedImage load(String path) {
-        try (InputStream in = SmithShopArt.class.getResourceAsStream(path)) {
-            if (in != null) {
-                return ImageIO.read(in);
-            }
-            File file = new File("res" + path);
-            if (file.isFile()) {
-                return ImageIO.read(file);
-            }
+        try {
+            return Assets.readImage("res" + path);
         } catch (IOException ignored) {
             // A compact fallback icon is returned by icon() below.
         }

@@ -43,6 +43,7 @@ public final class Player implements Drawable, Damageable {
     private String itemMessage="";
     private double attackBuffer,comboGrace;
     private double gaitDistance;
+    private final FootstepSound footsteps=new FootstepSound();
     private int nextCombo;
     private Dir bufferedDir = Dir.DOWN;
 
@@ -154,6 +155,7 @@ public final class Player implements Drawable, Damageable {
     boolean equipItem(int slot,Inventory.Item item){
         if(item==null||inventory.count(item)==0)return false;
         hotbar.assign(slot,item);itemMessageTime=0;
+        GameSfx.play("equip_item");
         if(drink.active()&&drink.item()!=item)cancelDrink();
         if(item!=Inventory.Item.SPEAR&&(state==State.ATTACK||comboGrace>0)){
             resetCombo();if(state==State.ATTACK)setState(State.IDLE);
@@ -201,6 +203,7 @@ public final class Player implements Drawable, Damageable {
         if(inventory.count(item)==0){message("No "+item.label.toLowerCase(java.util.Locale.ROOT)+"s left");return false;}
         if(!potionUseful(item)){message("Resource already full");return false;}
         int slot=hotbar.indexOf(item);if(slot>=0)hotbar.select(slot);else hotbar.assign(hotbar.selectedIndex(),item);
+        GameSfx.play("bottle_handle");
         resetCombo();vx=vy=0;drink.begin(item);setState(State.DRINK);potionCooldown=DrinkMotion.DURATION;
         message("Drinking "+item.label.toLowerCase(java.util.Locale.ROOT));return true;
     }
@@ -212,6 +215,13 @@ public final class Player implements Drawable, Damageable {
         if(!inventory.consume(item)){message("No potion left");return;}
         switch(item){case HEALTH_POTION:hp=Math.min(maxHp,hp+2);break;case ENERGY_POTION:energy.restore(60);break;
             case SHIELD_POTION:protection.restore();break;default:throw new IllegalStateException("Potion required");}
+        GameSfx.play("potion_drink");
+        GameSfx.play(switch(item){
+            case HEALTH_POTION -> "restore_health";
+            case ENERGY_POTION -> "restore_energy";
+            case SHIELD_POTION -> "restore_shield";
+            default -> throw new IllegalStateException("Potion required");
+        });
         potionEffects.play(item);message(item.label+" used");
     }
     // [BLOCK: ITEM INTERRUPTION] Player.cancelDrink - Release the bottle animation without consuming an uncommitted potion.
@@ -220,9 +230,13 @@ public final class Player implements Drawable, Damageable {
     // [BLOCK: ARRAY SELECTION / EQUIPMENT] Player.itemsInput - Apply hotbar commands and route the primary action to the selected owned item.
     private KeyHandler.Input itemsInput(KeyHandler.Input input){
         Inventory.Item previousItem=hotbar.selectedItem();
+        int previousSlot=hotbar.selectedIndex();
         if(input.slot>=0)hotbar.select(input.slot);
         hotbar.cycle(input.scroll);
-        if(input.swapFrom>=0)hotbar.swap(input.swapFrom,input.swapTo);
+        if(input.swapFrom>=0){
+            hotbar.swap(input.swapFrom,input.swapTo);
+            GameSfx.play("hotbar_drop");
+        }else if(hotbar.selectedIndex()!=previousSlot)GameSfx.play("hotbar_select");
         Inventory.Item item=hotbar.selectedItem();boolean owned=inventory.count(item)>0;
         if(item!=previousItem)itemMessageTime=0;
         if(item!=Inventory.Item.SPEAR&&(state==State.ATTACK||comboGrace>0)){
@@ -271,7 +285,7 @@ public final class Player implements Drawable, Damageable {
         dash.updateCooldown(dt);
         if (alive()) energy.update(dt, state != State.RUN && state != State.DASH);
         boolean wasAirborne = jump.airborne();
-        if (jump.update(dt) && alive()) Fx.dust(x, y);
+        if (jump.update(dt) && alive()) {Fx.dust(x, y);GameSfx.play("jump_land");}
         if (state == State.DEAD) {
             resetCombo();
             return;
@@ -300,6 +314,7 @@ public final class Player implements Drawable, Damageable {
             double dy = (keys.down ? 1 : 0) - (keys.up ? 1 : 0);
             if (dx == 0 && dy == 0) { double[] facing = vec(); dx = facing[0]; dy = facing[1]; }
             dash.begin(dx, dy); vx = vy = 0; setState(State.DASH);
+            GameSfx.play("dash_lightning");
             Fx.burst(x, y - 15*GameScale.AGYU, 0x9EF3FF, 10, 65, .2, 0, 1);
             updateDash(dt, world);
             return;
@@ -308,12 +323,14 @@ public final class Player implements Drawable, Damageable {
         boolean freeToJump = state == State.IDLE || state == State.WALK || state == State.RUN;
         if (keys.pressed(KeyHandler.JUMP) && freeToJump && !keys.guard && !wasAirborne) {
             resetCombo();bash.cancel();jump.begin();
+            GameSfx.play("jump_takeoff");
         }
         if (jump.airborne()) resetCombo();
         if (keys.guard && !jump.airborne()) {
             resetCombo();
             if (state != State.GUARD) {
                 bash.cancel();vx=vy=0;shield.raise();setState(State.GUARD);
+                GameSfx.play(GameSfx.tier(equipment.level(EquipmentLoadout.Gear.SHIELD))+"_shield_raise_01");
             }
             dir = facingFor(keys);
             moveFromInput(dt, keys, world, WALK_SPEED * equipment.guardMoveMultiplier());
@@ -425,7 +442,9 @@ public final class Player implements Drawable, Damageable {
         double oldX=x,oldY=y;
         move(vx * dt, vy * dt, world);
         // Wrap at a common multiple of the 64-, 48- and 16-pixel gait loops.
-        gaitDistance=(gaitDistance+Math.hypot(x-oldX,y-oldY))%192;
+        double distance=Math.hypot(x-oldX,y-oldY);
+        gaitDistance=(gaitDistance+distance)%192;
+        if(moving&&!jump.airborne())footsteps.player(world,speed==RUN_SPEED,distance,x,y);
         return moving;
     }
 
@@ -463,13 +482,22 @@ public final class Player implements Drawable, Damageable {
     // [BLOCK: FUNCTION] Player.setState - Handle set state for Player.
     private void setState(State s) { if (state != s) { state = s; stateTime = 0; } }
 
+    void arriveThroughPortal(TankPortal.Passage passage){
+        x=passage.x();y=passage.y();dir=passage.facing();
+        vx=vy=kbx=kby=0;
+        resetCombo();
+        setState(State.IDLE);
+        savePrev();
+    }
+
     // [BLOCK: FUNCTION] Player.move - Handle move for Player.
     private void move(double mx, double my, World w) {
         int steps=Math.max(1,(int)Math.ceil(Math.max(Math.abs(mx),Math.abs(my))/3));
         double dx=mx/steps,dy=my/steps;
+        boolean inHall=TankPortal.roomIndex(x,y)>=0;
         for(int i=0;i<steps;i++){
             if(dx!=0){double old=x;x=Math.max(16,Math.min(w.cols*World.T-16,x+dx));if(w.blocked(feetBox())){x=old;vx=0;dx=0;}else if(Math.abs(x-old-dx)>1e-6){vx=0;dx=0;}}
-            if(dy!=0){double old=y;y=Math.max(48,Math.min(w.rows*World.T-4,y+dy));if(w.blocked(feetBox())){y=old;vy=0;dy=0;}else if(Math.abs(y-old-dy)>1e-6){vy=0;dy=0;}}
+            if(dy!=0){double old=y;y=inHall?y+dy:Math.max(48,Math.min(w.rows*World.T-4,y+dy));if(w.blocked(feetBox())){y=old;vy=0;dy=0;}else if(Math.abs(y-old-dy)>1e-6){vy=0;dy=0;}}
             if(dx==0&&dy==0)break;
         }
     }
@@ -499,9 +527,11 @@ public final class Player implements Drawable, Damageable {
         resetCombo();bash.cancel();cancelDrink();
         int previousProtection=protection.value();dmg=protection.absorb(dmg);
         if(previousProtection!=protection.value())potionEffects.play(Inventory.Item.SHIELD_POTION);
+        if(previousProtection>0&&protection.value()==0)GameSfx.play("potion_shield_break");
         hp -= dmg; invincible = 1.0;
         Fx.shake(3, 0.25); Fx.hitStop(0.07);
-        if (hp <= 0) { hp = 0; state = State.DEAD; stateTime = 0; return; }
+        if (hp <= 0) { hp = 0; state = State.DEAD; stateTime = 0; GameSfx.play("agyu_defeat"); return; }
+        if(dmg>0&&GameSfx.active())GameSfx.play(GameSfx.variant("agyu_hurt",3));
         state = State.HURT; stateTime = 0;
         double ax = x - fromX, ay = y - fromY, len = Math.max(1, Math.hypot(ax, ay));
         kbx = ax / len * 210; kby = ay / len * 210;

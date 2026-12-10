@@ -24,7 +24,9 @@ public final class RpgVillagePreviews {
     @SuppressWarnings("unchecked")
     public static void main(String[] args)throws Exception{
         GamePanel panel=new GamePanel();panel.setSize(GamePanel.W,GamePanel.H);
-        panel.keys.keyPressed(new KeyEvent(panel,KeyEvent.KEY_PRESSED,0,0,KeyEvent.VK_ENTER,KeyEvent.CHAR_UNDEFINED));panel.update(1.0/60);panel.keys.clear();
+        tap(panel,KeyEvent.VK_ENTER);
+        panel.update(TitleMenu.LOADING_SECONDS);
+        if(get(panel,"mode")!=GamePanel.Mode.PLAYING)throw new IllegalStateException("Preview could not start a journey");
         ((List<?>)get(panel,"enemies")).clear();List<Npc> people=(List<Npc>)get(panel,"npcs");Player player=(Player)get(panel,"player");
         for(String id:new String[]{"smith","vendor","fisher","weaver"}){
             Npc focus=people.stream().filter(n->n.id().equals(id)).findFirst().orElseThrow();
@@ -32,7 +34,11 @@ public final class RpgVillagePreviews {
             for(int i=0;i<3;i++)panel.update(1.0/60);
             ImageIO.write(render(panel),"png",new File("build/preview-rpg-"+id+".png"));
             if(id.equals("weaver")){
-                focus.talk(player);ImageIO.write(render(panel),"png",new File("build/preview-rpg-conversation.png"));
+                tap(panel,KeyEvent.VK_E);
+                VillageDialogue dialogue=(VillageDialogue)get(panel,"dialogue");
+                if(!dialogue.open()||dialogue.speaker()!=focus)throw new IllegalStateException("Weaver dialogue did not open");
+                ImageIO.write(render(panel),"png",new File("build/preview-rpg-conversation.png"));
+                tap(panel,KeyEvent.VK_ESCAPE);
             }
         }
         Npc fisher=people.stream().filter(n->n.id().equals("fisher")).findFirst().orElseThrow();place(panel,player,fisher);
@@ -65,6 +71,11 @@ public final class RpgVillagePreviews {
         for(Drawable object:scene)object.draw(og,0,0,1);
         og.dispose();ImageIO.write(overview,"png",new File("build/preview-rpg-overview.png"));
         System.out.println("Previewed "+people.size()+" NPCs, "+world.buildings.size()+" homes and "+world.props.size()+" craft/ambient props.");
+    }
+    private static void tap(GamePanel panel,int key){
+        panel.keys.keyPressed(new KeyEvent(panel,KeyEvent.KEY_PRESSED,0,0,key,KeyEvent.CHAR_UNDEFINED));
+        panel.update(1.0/60);
+        panel.keys.keyReleased(new KeyEvent(panel,KeyEvent.KEY_RELEASED,0,0,key,KeyEvent.CHAR_UNDEFINED));
     }
     // [BLOCK: ART TOOL] RpgVillagePreviews.place - Handle place for RpgVillagePreviews.
     private static void place(GamePanel panel,Player player,Npc npc)throws Exception{

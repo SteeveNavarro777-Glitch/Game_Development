@@ -53,7 +53,22 @@ final class SmithShopTests {
         check(!shop.purchase(player)&&player.coins()==startingCoins,"Owned upgrade charged twice");
         check(ShieldGuard.faces(Player.Dir.RIGHT,-4,9,gear.guardThreshold()),"Legendary shield did not protect its wider rear-side arc");
         check(!ShieldGuard.faces(Player.Dir.RIGHT,-10,0),"Basic shield unexpectedly protects directly behind");
-        check(shop.cardAt(new Point(60,100))==0&&shop.cardAt(new Point(10,10))==-1,"Shop card hit testing failed");
+        check(shop.cardAt(new Point(60,120))==0&&shop.cardAt(new Point(10,10))==-1,"Shop card hit testing failed");
+        Player shopper=new Player(World.SPAWN_X,World.SPAWN_Y);
+        shopper.addCoins(20);
+        int wallet=shopper.coins();
+        shop.open();
+        shop.move(1,0);
+        check(shop.selected()==1&&shop.state(shopper,1)==SmithShop.State.LOCKED,"Arrow selection did not reach the locked upgrade");
+        shop.click(new Point(264,135),shopper);
+        check(shopper.coins()==wallet&&shop.selected()==1,"Clicking a card body spent coins");
+        shop.click(new Point(360,170),shopper);
+        check(shopper.coins()==wallet&&shop.state(shopper,1)==SmithShop.State.LOCKED,"Locked button charged the wallet");
+        shop.click(new Point(160,170),shopper);
+        check(shopper.coins()==wallet-20&&shop.state(shopper,0)==SmithShop.State.OWNED
+                &&shop.state(shopper,1)!=SmithShop.State.LOCKED,"Buy did not charge the displayed price and unlock the next tier");
+        shop.click(new Point(449,30),shopper);
+        check(!shop.isOpen(),"Storefront close button did not close the shop");
 
         Player collector=new Player(100,100);List<CoinDrop> drops=CoinDrop.scatter(100,100,13);
         int pickupBalance=collector.coins();
@@ -176,8 +191,12 @@ final class SmithShopTests {
         File inventoryOutput=new File("build/preview-inventory-equipment.png");
         ImageIO.write(inventoryPreview,"png",inventoryOutput);check(inventoryOutput.isFile(),"Equipment inventory preview was not written");
 
-        BufferedImage preview=new BufferedImage(480,320,BufferedImage.TYPE_INT_RGB);Graphics2D g=preview.createGraphics();
-        try{g.setColor(new java.awt.Color(0x41634A));g.fillRect(0,0,480,320);shop.draw(g,player);}finally{g.dispose();}
+        BufferedImage preview=new BufferedImage(480,360,BufferedImage.TYPE_INT_RGB);Graphics2D g=preview.createGraphics();
+        try{
+            g.setColor(new java.awt.Color(0x41634A));g.fillRect(0,0,480,360);
+            shop.open();Player visitor=new Player(World.SPAWN_X,World.SPAWN_Y);visitor.addCoins(40);
+            shop.draw(g,visitor);
+        }finally{g.dispose();}
         File output=new File("build/preview-smith-shop.png");output.getParentFile().mkdirs();ImageIO.write(preview,"png",output);
         check(output.isFile(),"Smith shop preview was not written");
         return checks;

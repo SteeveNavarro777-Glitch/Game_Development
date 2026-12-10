@@ -4,7 +4,7 @@ import java.awt.RenderingHints;
 import java.awt.geom.Rectangle2D;
 import java.util.List;
 
-/** Spear-and-shield warrior assigned to a permanent gate watch. */
+/** Spear-and-shield warrior who can walk to an opposite gate assignment. */
 final class VillageGuard implements Drawable {
     private static final Color SHADOW = new Color(0, 0, 0, 75);
     private static final Color STRIKE = new Color(255,229,166,180);
@@ -13,9 +13,9 @@ final class VillageGuard implements Drawable {
     private static final int DRAW_FOOT_X=(int)Math.round(VillageGuardArt.FOOT_X*GameScale.VILLAGE_GUARD);
     private static final int DRAW_FOOT_Y=(int)Math.round(VillageGuardArt.FOOT_Y*GameScale.VILLAGE_GUARD);
     private static final int[] GAIT={1,0,2,0};
-    final Palisade.Gate gate;
-    final VillageRoute.Spot post;
-    private final List<VillageRoute.Spot> patrol;
+    Palisade.Gate gate;
+    VillageRoute.Spot post;
+    private List<VillageRoute.Spot> patrol;
     private final VillageGuardArt.Uniform uniform;
     private final VillageRoute route = new VillageRoute(10, 6);
     private final Rectangle2D.Double feet = new Rectangle2D.Double(0,0,10,6);
@@ -25,7 +25,8 @@ final class VillageGuard implements Drawable {
     private double chaseRefresh;
     private double x, y, px, py, windup, recovery, patrolWait;
     private double speed, gait, previousGait;
-    private boolean moving, torch, struck;
+    private final FootstepSound footsteps=new FootstepSound();
+    private boolean moving, torch, struck, transferring;
     private int nextStop;
     private Player.Dir facing;
 
@@ -42,13 +43,22 @@ final class VillageGuard implements Drawable {
     double x() { return x; }
     double y() { return y; }
     boolean posted() { return post.distance(x, y) < 3; }
+    boolean transferring() { return transferring; }
+    void transfer(Palisade.Gate destination, VillageRoute.Spot station, List<VillageRoute.Spot> rounds) {
+        gate=destination;
+        post=station;
+        patrol=rounds;
+        transferring=true;
+        nextStop=0;
+        patrolWait=0;
+    }
     void savePrev() { px=x;py=y;previousGait=gait; }
     double renderX(double alpha) { return px + (x - px) * alpha; }
     double renderY(double alpha) { return py + (y - py) * alpha; }
     boolean hasTorch() { return torch; }
     double torchX(double alpha) { return renderX(alpha)+pose(alpha).flameX()*GameScale.VILLAGE_GUARD; }
     double torchY(double alpha) { return renderY(alpha)+pose(alpha).flameY()*GameScale.VILLAGE_GUARD; }
-    void blockRaidBite() { Fx.spark(x,y-15*GameScale.VILLAGE_GUARD); }
+    void blockRaidBite() { Fx.spark(x,y-15*GameScale.VILLAGE_GUARD);GameSfx.nearby("guard_block",x,y); }
 
     void update(double dt, World world, boolean roaming, VillageRaider target) {
         moving = false;
@@ -59,7 +69,7 @@ final class VillageGuard implements Drawable {
             windup -= dt;
             if (windup <= 0) {
                 struck=threat.alive()&&canStrike(world,threat);
-                if(struck)threat.hitByGuard(x,y);
+                if(struck){threat.hitByGuard(x,y);GameSfx.nearby("guard_strike",x,y);}
                 threat = null;
                 recovery = .45;
             }
@@ -82,6 +92,10 @@ final class VillageGuard implements Drawable {
             return;
         }
         chased=null;
+        if (transferring) {
+            if (!arrived(post)) { walk(dt, world, post, 90); return; }
+            transferring=false;
+        }
         if (!roaming) {
             nextStop = 0;
             patrolWait = 0;
@@ -126,6 +140,7 @@ final class VillageGuard implements Drawable {
         x+=mx;
         y+=my;
         gait+=travel;
+        footsteps.actor("guard_step_armor",travel,23,x,y);
         moving=travel>.05;
     }
 

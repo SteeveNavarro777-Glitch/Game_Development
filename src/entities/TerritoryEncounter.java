@@ -9,7 +9,7 @@ final class TerritoryEncounter {
     private int rematches;
 
     TerritoryEncounter(ForestRegion.Arena arena){
-        this.arena=arena;
+        this.arena=TankPortal.ROOMS[arena.id()-1];
     }
 
     void populate(World world,List<Enemy> enemies){
@@ -18,17 +18,18 @@ final class TerritoryEncounter {
             case BAYLAN -> new MageBoss(arena);
             case BAGANI -> new FighterBoss(arena);
         };
-        boss.selectMinion(rematches);
         boss.refreshNightPower(world);
         enemies.add(boss);
     }
 
     Checkpoint checkpoint(){return new Checkpoint(boss.health(),rematches);}
+    boolean defeated(){return !boss.alive();}
 
-    void restore(Checkpoint saved,World world,List<Enemy> enemies){
+    void restore(Checkpoint saved,World world,List<Enemy> enemies,boolean firstClear){
         enemies.remove(boss);
         rematches=saved.rematches();
         populate(world,enemies);
+        if(firstClear)boss.enableRematchMinion(rematches);
         boss.restoreHealth(saved.health());
         if(!boss.alive())enemies.remove(boss);
     }
@@ -38,6 +39,8 @@ final class TerritoryEncounter {
         enemies.remove(boss);
         rematches=(rematches+1)%3;
         populate(world,enemies);
+        boss.enableRematchMinion(rematches);
+        boss.playRematch();
         Fx.burst(arena.x(),arena.y()-6,arena.biome().glow.getRGB()&0xFFFFFF,22,78,.62,-26,3);
         return true;
     }

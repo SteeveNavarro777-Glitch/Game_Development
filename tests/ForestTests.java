@@ -74,7 +74,11 @@ public final class ForestTests {
     private static void encounters(){
         World world=new World(7);ForestEncounters population=new ForestEncounters(world,7);List<Enemy> enemies=new ArrayList<>();population.populate(enemies);int capacity=population.capacity();
         check(enemies.size()==population.initialPopulation(),"Random boars and territories have inconsistent capacity");
-        for(Enemy enemy:enemies)check(world.forest.contains(enemy.x,enemy.y)&&!world.inVillage(enemy.x,enemy.y)&&!world.blocked(enemy.feetBox())&&world.walkable(World.col(enemy.x),World.row(enemy.y)),"Enemy spawned indoors or inside scenery");
+        for(Enemy enemy:enemies){
+            boolean rightRegion=enemy instanceof ArenaBoss boss?TankPortal.roomIndex(enemy.x,enemy.y)==boss.arenaId()-1:
+                    world.forest.contains(enemy.x,enemy.y)&&!world.inVillage(enemy.x,enemy.y)&&world.walkable(World.col(enemy.x),World.row(enemy.y));
+            check(rightRegion&&!world.blocked(enemy.feetBox()),"Enemy spawned in the wrong region or inside scenery");
+        }
         check(boars(enemies)==capacity,"Random herd membership is incorrect");
         Enemy killed=enemies.stream().filter(e->e instanceof WildBoar).findFirst().orElseThrow();double x=killed.x,y=killed.y;
         killed.damage(100,0,0);enemies.removeIf(e->!e.alive());Fx.clear();
@@ -108,11 +112,13 @@ public final class ForestTests {
         tap(panel,KeyEvent.VK_N);check(!((List<?>)get(panel,"path")).isEmpty(),"Closed gates hide the outbound objective trail");
         actor=(Player)get(panel,"player");int[] guardian=World.TRAIL_SITES[4];
         actor.x=actor.px=(guardian[0]+.5)*World.T;actor.y=actor.py=(guardian[1]+.5)*World.T;
+        ForestTests.openGates((World)get(panel,"world"));
         enemies.clear();set(panel,"pathTimer",0);panel.update(1.0/60);
-        check(!((List<?>)get(panel,"path")).isEmpty(),"The forest route to a remaining villain is missing");
-        World world=(World)get(panel,"world");BufferedImage cache=(BufferedImage)get(new VillageMap(world),"terrain");
-        int mapX=(int)Math.round((guardian[0]+.5)/world.cols*256),mapY=(int)Math.round((guardian[1]+.5)/world.rows*192);
-        check((cache.getRGB(mapX,mapY)&0xFFFFFF)==0xAD925F,"Minimap terrain does not include the southeast forest clearing");
+        List<Point> path=(List<Point>)get(panel,"path");
+        check(!path.isEmpty(),"The forest route to a remaining villain is missing");
+        Point destination=path.get(path.size()-1);
+        check(TankPortal.entranceNear((destination.x+.5)*World.T,(destination.y+.5)*World.T,1)>=0,
+                "The forest route does not lead to a portal entrance");
 
     }
     // [BLOCK: RENDER EVIDENCE] ForestTests.previews - Export the expanded world and an actual forest combat camera without the combo panel.

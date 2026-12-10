@@ -3,7 +3,7 @@
  */
 /** Only the night wildlife director creates wolves; defeating one never refills that night's quota. */
 final class Wolf extends ForestBeast {
-    private boolean departing;private double fade;
+    private boolean departing,howled;private double fade;
     // [BLOCK: NIGHT WILDLIFE CONSTRUCTION] Wolf.Wolf - Supply a tougher rare predator outside shrine progression groups.
     Wolf(double x,double y){super(x,y,8,-3);}
     // [BLOCK: OOP OVERRIDING] Wolf.kind - Select the user's white wolf animation cache.
@@ -27,6 +27,10 @@ final class Wolf extends ForestBeast {
     // [BLOCK: DAWN LIFECYCLE] Wolf.update - Stop attacking immediately at dawn and fade away without a defeat reward.
     @Override void update(double dt,Player player,World world,int[][] flow){
         if(alive()&&(!world.dayNight.night()||departing)){departing=true;fade+=Math.max(0,dt);refreshNightPower(world);t+=Math.max(0,dt);return;}
+        if(alive()&&!howled&&player.alive()&&ForestAudio.canHearHowl(x,y,player)){
+            howled=true;
+            ForestAudio.play(ForestAudio.Cue.WOLF_HOWL,x,y,player);
+        }
         super.update(dt,player,world,flow);
     }
     // [BLOCK: DEPARTURE RENDERING] Wolf.opacity - Fade the living predator's dawn departure independently of its authored death sequence.

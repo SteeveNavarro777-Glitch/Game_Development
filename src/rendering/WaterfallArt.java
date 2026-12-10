@@ -2,8 +2,8 @@
  * Code labels and course examples: docs/CODE_GUIDE.md.
  */
 import java.awt.image.BufferedImage;
-import java.io.*;
-import javax.imageio.ImageIO;
+import java.io.IOException;
+import java.io.UncheckedIOException;
 
 /** Native pixel art is sliced once at startup; lookup and painting allocate no images. */
 final class WaterfallArt {
@@ -28,9 +28,9 @@ final class WaterfallArt {
     }
     // [BLOCK: IMAGE VALIDATION] WaterfallArt.read - Load packaged resources or repository files with exact expected dimensions.
     private static BufferedImage read(String name,int width,int height)throws IOException{
-        String path="res/waterfall/"+name;BufferedImage image;
-        try(InputStream stream=WaterfallArt.class.getResourceAsStream("/"+path)){image=stream==null?ImageIO.read(new File(path)):ImageIO.read(stream);}
-        if(image==null||image.getWidth()!=width||image.getHeight()!=height)throw new IOException("Invalid registered waterfall image: "+path);
+        String path="res/waterfall/"+name;
+        BufferedImage image=Assets.readImage(path);
+        if(image.getWidth()!=width||image.getHeight()!=height)throw new IOException("Invalid registered waterfall image: "+path);
         return image;
     }
     // [BLOCK: CACHE AVAILABILITY] WaterfallArt.ensure - Support world/map tools that request scenery before normal asset startup.

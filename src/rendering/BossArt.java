@@ -1,11 +1,8 @@
 import java.awt.Graphics2D;
 import java.awt.image.BufferedImage;
-import java.io.File;
 import java.io.IOException;
-import java.io.InputStream;
 import java.util.EnumMap;
 import java.util.Map;
-import javax.imageio.ImageIO;
 
 /** Cached poses and effects cut from the encounter sprite sheets. */
 final class BossArt {
@@ -44,6 +41,19 @@ final class BossArt {
     private static final Sequence[][] POSES = characterPoses();
     private static volatile Map<Sheet, BufferedImage[][]> frames;
 
+    private static final Map<Sheet, BufferedImage[][][]> directional = new EnumMap<>(Sheet.class);
+    static BufferedImage directionalFrame(Sheet sheet, Anim anim, Player.Dir dir, int index, int length) {
+        if(sheet==Sheet.BURNING) sheet=Sheet.FIGHTER;
+        var poses=directional.get(sheet);
+        if(poses==null)return null;
+        return poses[dir.ordinal()][anim.ordinal()][Math.min(7,Math.floorMod(index, length)*8/length)];
+    }
+    private static final Map<Sheet, BufferedImage[][][]> skills = new EnumMap<>(Sheet.class);
+    static BufferedImage skillFrame(Sheet sheet, Player.Dir dir, int skill, int frame) {
+        if(sheet==Sheet.BURNING)sheet=Sheet.FIGHTER;
+        var a=skills.get(sheet);
+        return a==null||skill<0||skill>=a[dir.ordinal()].length?null:a[dir.ordinal()][skill][Math.max(0,Math.min(7,frame))];
+    }
     private BossArt() {}
 
     static Sequence sequence(Sheet sheet, Anim anim) {
@@ -124,16 +134,26 @@ final class BossArt {
             }
             prepared.put(sheet, rows);
         }
+        for(Sheet sheet:new Sheet[]{Sheet.TANK,Sheet.MAGE,Sheet.FIGHTER}) {
+            BufferedImage[][][] poses=new BufferedImage[4][7][8];
+            for(int d=0;d<4;d++) {
+                BufferedImage atlas=read("directional-"+sheet.file+"-"+d+".png");
+                for(int a=0;a<7;a++)for(int f=0;f<8;f++)poses[d][a][f]=atlas.getSubimage(f*WIDTH,a*HEIGHT,WIDTH,HEIGHT);
+            }
+            directional.put(sheet,poses);
+            int count=sheet==Sheet.MAGE?4:5;
+            BufferedImage[][][] actions=new BufferedImage[4][count][8];
+            for(int d=0;d<4;d++) {
+                BufferedImage atlas=read("skills-"+sheet.file+"-"+d+".png");
+                for(int a=0;a<count;a++)for(int f=0;f<8;f++)actions[d][a][f]=atlas.getSubimage(f*WIDTH,a*HEIGHT,WIDTH,HEIGHT);
+            }
+            skills.put(sheet,actions);
+        }
         frames = prepared;
     }
 
     private static BufferedImage read(String name) throws IOException {
-        String path = "res/bosses/" + name;
-        try (InputStream stream = BossArt.class.getResourceAsStream("/" + path)) {
-            BufferedImage image = stream != null ? ImageIO.read(stream) : ImageIO.read(new File(path));
-            if (image == null) throw new IOException("Unreadable boss artwork " + path);
-            return image;
-        }
+        return Assets.readImage("res/bosses/" + name);
     }
 
     static BufferedImage boulderFrame(int index) {

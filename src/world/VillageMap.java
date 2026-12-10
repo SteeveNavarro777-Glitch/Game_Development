@@ -55,11 +55,6 @@ final class VillageMap {
                 g.setColor(ROOF_LIGHT);g.fillRect(left,top,width,Math.max(1,height/2));
                 g.setColor(ROOF_EDGE);g.drawLine(left,top+height/2,left+width-1,top+height/2);
             }
-            for(ForestRegion.Arena arena:world.forest.arenas()){
-                int left=cacheX((arena.c()-arena.rx())*World.T),top=cacheY((arena.r()-arena.ry())*World.T);
-                int width=cacheX((arena.c()+arena.rx()+1)*World.T)-left,height=cacheY((arena.r()+arena.ry()+1)*World.T)-top;
-                g.setColor(new Color(0x8D7651));g.drawOval(left,top,width,height);
-            }
             world.mountain.drawOverview(g,256,192);
         }finally{g.dispose();}
     }
@@ -80,13 +75,16 @@ final class VillageMap {
             g.setRenderingHint(RenderingHints.KEY_INTERPOLATION,RenderingHints.VALUE_INTERPOLATION_NEAREST_NEIGHBOR);
             g.drawImage(terrain,x,y,width,height,null);
             boolean large=width>=256;g.setFont(LABEL_FONT);
-            for(ForestRegion.Arena arena:world.forest.arenas()){
-                BossIdentity boss=BossIdentity.inClearing(arena.id());
-                int ax=x+(int)Math.round((arena.c()+.5)/world.cols*width),ay=y+(int)Math.round((arena.r()+.5)/world.rows*height);
-                g.setColor(INK);g.fillOval(ax-3,ay-3,7,7);
-                boolean defeated=quests.done(boss.questId);
-                g.setColor(new Color(defeated?0x8DC779:0xDF7965));g.fillOval(ax-2,ay-2,5,5);
-                if(labels&&large)label(g,arena.id()+" "+boss.name()+(defeated?" [X]":""),ax,ay,x,y,width,height);
+            for(int i=0;i<TankPortal.ROOMS.length;i++){
+                BossIdentity boss=BossIdentity.inClearing(i+1);
+                int ax=x+(int)Math.round((TankPortal.entranceColumn(i)+.5)/world.cols*width);
+                int ay=y+(int)Math.round((TankPortal.entranceRow(i)+.5)/world.rows*height);
+                int radius=large?5:3;
+                int[] diamondX={ax,ax+radius,ax,ax-radius},diamondY={ay-radius,ay,ay+radius,ay};
+                g.setColor(quests.done(boss.questId)?new Color(0x8DC779):TankPortal.accent(i));
+                g.fillPolygon(diamondX,diamondY,4);
+                g.setColor(INK);g.drawPolygon(diamondX,diamondY,4);
+                if(labels&&large)label(g,boss.name()+" PORTAL",ax,ay,x,y,width,height);
             }
             if(labels&&large){
                 label(g,"MOUNTAIN",x+(int)Math.round(176.5/world.cols*width),y+(int)Math.round(51.0/world.rows*height),x,y,width,height);
@@ -115,6 +113,7 @@ final class VillageMap {
             }
             double blend=Math.max(0,Math.min(1,alpha));
             double feetX=player.px+(player.x-player.px)*blend,feetY=player.py+(player.y-player.py)*blend;
+            if(TankPortal.roomIndex(feetX,feetY)>=0)return;
             g.translate(Math.round(x+feetX/(world.cols*World.T)*width),Math.round(y+feetY/(world.rows*World.T)*height));
             g.rotate(switch(player.dir){case UP->0;case RIGHT->Math.PI/2;case DOWN->Math.PI;case LEFT->-Math.PI/2;});
             Polygon arrow=large?LARGE:SMALL;

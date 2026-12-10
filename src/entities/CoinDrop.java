@@ -55,6 +55,7 @@ final class CoinDrop implements Drawable {
         }
         if(distance<=PICKUP_RANGE&&height<=2){
             collected=true;player.addCoins(value);
+            GameSfx.play("coin_pickup");
             Fx.burst(x,y-5,0xFFD45A,6,34,.28,18,1);
         }
     }

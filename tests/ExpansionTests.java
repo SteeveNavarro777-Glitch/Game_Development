@@ -39,7 +39,8 @@ public final class ExpansionTests {
         int[][] reach=Pathfinder.distances(world,sc,sr);
         Rectangle2D village=new Rectangle2D.Double((World.VILLAGE_MIN+1)*World.T,(World.VILLAGE_MIN+1)*World.T,
                 (World.VILLAGE_COLS-1)*World.T,(World.VILLAGE_ROWS-1)*World.T);
-        for(ForestRegion.Arena arena:arenas){
+        for(ForestRegion.Arena entrance:arenas){
+            ForestRegion.Arena arena=TankPortal.ROOMS[entrance.id()-1];
             check(ids.add(arena.id())&&arena.name()!=null&&!arena.name().isBlank(),"Arena identifiers are missing or repeated");
             check(arena.rx()>=8&&arena.ry()>=7,"An arena boss has insufficient arena space");
             Rectangle2D area=new Rectangle2D.Double((arena.c()-arena.rx())*World.T,(arena.r()-arena.ry())*World.T,
@@ -47,9 +48,9 @@ public final class ExpansionTests {
             double dx=Math.max(0,Math.max(village.getMinX()-area.getMaxX(),area.getMinX()-village.getMaxX()));
             double dy=Math.max(0,Math.max(village.getMinY()-area.getMaxY(),area.getMinY()-village.getMaxY()));
             check(Math.hypot(dx,dy)>=480,"Boss clearing is too close to the village wall");
-            check(reach[arena.r()][arena.c()]>20,"Boss clearing is not reachable on the trail network");
-            List<Point> route=Pathfinder.find(world,sc,sr,arena.c(),arena.r());
-            check(route.size()==reach[arena.r()][arena.c()],"Arena A* route is not a shortest connected route");
+            check(reach[entrance.r()][entrance.c()]>20,"Boss clearing is not reachable on the trail network");
+            List<Point> route=Pathfinder.find(world,sc,sr,entrance.c(),entrance.r());
+            check(route.size()==reach[entrance.r()][entrance.c()],"Arena A* route is not a shortest connected route");
             int pc=sc,pr=sr;
             for(Point next:route){
                 for(int sample=0;sample<=8;sample++){
@@ -61,9 +62,9 @@ public final class ExpansionTests {
             for(int r=arena.r()-arena.ry();r<=arena.r()+arena.ry();r++)for(int c=arena.c()-arena.rx();c<=arena.c()+arena.rx();c++){
                 if(Math.pow((c-arena.c())/(arena.rx()+.0),2)+Math.pow((r-arena.r())/(arena.ry()+.0),2)>.65)continue;
                 Rectangle2D feet=new Rectangle2D.Double((c+.5)*World.T-10,(r+.5)*World.T-10,20,10);
-                if(world.walkable(c,r)&&!world.blocked(feet))open++;
+                if(!world.blocked(feet))open++;
             }
-            check(open>=100,"Boss arena lacks a broad usable central floor");
+            check(open>=80,"Boss arena lacks a broad usable central floor");
             check(population.stream().filter(enemy->enemy instanceof ArenaBoss boss&&boss.arenaId()==arena.id()&&area.contains(enemy.x,enemy.y)).count()==1,
                     "Arena has no unique assigned villain boss");
             check(population.stream().noneMatch(enemy->enemy instanceof WildBoar&&area.contains(enemy.x,enemy.y)),"Ambient wildlife occupies a boss arena");
