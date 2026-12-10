@@ -1,4 +1,5 @@
 cue,relative_path
+startup_logo,ambience/startup_logo.wav
 startup_intro,ambience/startup_intro.wav
 agyu_walk_grass_01,movement/agyu_walk_grass_01.wav
 agyu_walk_grass_02,movement/agyu_walk_grass_02.wav

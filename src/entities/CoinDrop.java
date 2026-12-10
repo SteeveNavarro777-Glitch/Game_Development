@@ -10,6 +10,7 @@ import java.util.List;
 final class CoinDrop implements Drawable {
     record Checkpoint(double x,double y,int value){}
     private static final double PICKUP_DELAY=.18,MAGNET_RANGE=72,PICKUP_RANGE=10;
+    private static final int[] DRAW_WIDTH={3,5,7,5};
     private static final Color SHADOW=new Color(20,24,22,85),EDGE=new Color(0x8B4D14),
             GOLD=new Color(0xF4A928),LIGHT=new Color(0xFFE486),DARK=new Color(0xC36A15);
     private double x,y,px,py,height,previousHeight,vx,vy,verticalVelocity,age;
@@ -72,6 +73,12 @@ final class CoinDrop implements Drawable {
         return result;
     }
 
+    boolean visibleIn(int camX,int camY,int width,int height){
+        return Math.max(x,px)+8>=camX&&Math.min(x,px)-8<camX+width
+                &&Math.max(y,py)+4>=camY
+                &&Math.min(y,py)-Math.max(this.height,previousHeight)-8<camY+height;
+    }
+
     // [BLOCK: PIXEL COIN RENDERING] CoinDrop.draw - Animate a crisp spinning coin and soft ground shadow.
     @Override public void draw(Graphics2D g,int camX,int camY,double alpha){
         if(collected)return;
@@ -79,7 +86,7 @@ final class CoinDrop implements Drawable {
         double lift=previousHeight+(height-previousHeight)*alpha;
         int sx=(int)Math.round(rx)-camX,ground=(int)Math.round(ry)-camY;
         g.setColor(SHADOW);g.fillOval(sx-5,ground-2,10,4);
-        int frame=((int)(age*12))&3,width=new int[]{3,5,7,5}[frame],top=(int)Math.round(ground-6-lift);
+        int frame=((int)(age*12))&3,width=DRAW_WIDTH[frame],top=(int)Math.round(ground-6-lift);
         g.setColor(EDGE);g.fillRect(sx-width/2-1,top-1,width+2,9);
         g.setColor(DARK);g.fillRect(sx-width/2,top,width,7);
         g.setColor(GOLD);g.fillRect(sx-width/2,top+1,width,5);

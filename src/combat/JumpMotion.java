@@ -4,6 +4,7 @@
 /** A ground-relative jump arc composed with normal movement and combat states. */
 final class JumpMotion {
     static final double DURATION = 0.54, PEAK = 18;
+    private static final double LANDING_INPUT_WINDOW = 0.085;
     private boolean airborne;
     private double elapsed, height, previousHeight;
 
@@ -18,6 +19,7 @@ final class JumpMotion {
     void savePrev() { previousHeight = height; }
     // [BLOCK: FUNCTION] JumpMotion.airborne - Handle airborne for JumpMotion.
     boolean airborne() { return airborne; }
+    boolean nearLanding() { return airborne && DURATION - elapsed <= LANDING_INPUT_WINDOW; }
     // [BLOCK: FUNCTION] JumpMotion.height - Handle height for JumpMotion.
     double height() { return height; }
     // [BLOCK: FUNCTION] JumpMotion.renderHeight - Handle render height for JumpMotion.

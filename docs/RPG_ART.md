@@ -95,7 +95,7 @@ MountainRiver derives solid cliff tiles from opaque art, carries water below the
 
 ## Supplied main villains
 
-Tank, Mage and Fighter use the user-supplied sheets preserved in art/source/bosses. BossSpriteImporter packs 452 authored poses into three runtime PNGs with a shared ground anchor and exact source hashes. BossArt loads each atlas once and retains shared frame views for state/facing lookup. No image slicing, scaling or file access occurs during a boss update or draw. See [BOSS_SPRITES.md](BOSS_SPRITES.md) for the mapping and [BOSSES.md](BOSSES.md) for the encounters.
+Bugta, Baylan, and Bagani use cached character sheets, directional poses, and skill frames. Boss effects use separately cached transparent frames. [Boss sprite and effect paths](BOSS_SPRITES.md) · [Encounter mechanics](BOSSES.md)
 
 - [Three actual arena encounters](../build/preview-boss-encounters.png)
 - [Tank](../build/preview-boss-tank.png), [Mage](../build/preview-boss-mage.png), [Fighter](../build/preview-boss-fighter.png)

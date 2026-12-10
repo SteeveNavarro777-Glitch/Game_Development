@@ -1,1 +1,0 @@
-Bagani original smooth 2D VFX. 24 frames per effect, 24 FPS, 512x512 RGBA, row-major sheets. Frames use transformed original illustrations, not hand-drawn motion. Directional dash points right; rotate in engine. Afterimage is stylized generic effect, not actual Bagani character. Gameplay not integrated.

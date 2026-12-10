@@ -4,22 +4,23 @@ import java.util.List;
 
 final class VillageDialogue {
     enum Choice {
-        NEXT("Next"), LEAVE("Leave"), SIDE_QUEST("Side Quest"), TRADE("Trade"),
+        NEXT("Next"), LEAVE("Leave"), STORY("Main Story"), STORY_DONE("Continue"), SIDE_QUEST("Side Quest"), TRADE("Trade"),
         ACCEPT("Accept Quest"), LATER("Maybe Later"), CLAIM("Claim Reward"),
         BACK("Back"), PICK_UP("Pick Up Cord");
 
         final String label;
         Choice(String label) { this.label = label; }
     }
-    enum Result { STAY, LEAVE, TRADE }
+    enum Result { STAY, LEAVE, TRADE, STORY_DONE }
 
-    private static final int COLUMNS = 45, ROWS = 3;
     private static final double CHARACTERS_PER_SECOND = 48;
     private Npc speaker;
     private List<List<String>> greetings = List.of();
+    private List<List<String>> storyPages = List.of();
     private List<String> lines = List.of();
     private List<Choice> choices = List.of();
     private SideQuests.Task quest;
+    private boolean readingStory;
     private int page, selected, length;
     private double visible;
 
@@ -34,22 +35,30 @@ final class VillageDialogue {
 
     // [BLOCK: DIALOGUE START] Wrap authored lines into bounded pages before any letters are revealed.
     void open(Npc npc, SideQuests tasks) {
+        open(npc,tasks,null);
+    }
+
+    void open(Npc npc, SideQuests tasks, MainStory story) {
         speaker = npc;
-        List<List<String>> pages = new ArrayList<>();
-        for (String text : npc.lines()) {
-            List<String> wrapped = wrap(text);
-            for (int first = 0; first < wrapped.size(); first += ROWS)
-                pages.add(wrapped.subList(first, Math.min(first + ROWS, wrapped.size())));
-        }
-        greetings = List.copyOf(pages);
+        greetings = pages(story==null?npc.lines():story.elderGreeting(npc.lines()));
+        storyPages = story!=null&&story.needsElder()?pages(story.elderLines):List.of();
+        readingStory = false;
         page = 0;
         showGreeting(tasks);
+    }
+
+    private static List<List<String>> pages(List<String> lines) {
+        List<List<String>> pages = new ArrayList<>();
+        for(String text:lines)pages.addAll(DialogueText.pages(text,DialogueText.VILLAGE_WIDTH,DialogueText.MAX_ROWS));
+        return List.copyOf(pages);
     }
 
     void close() {
         speaker = null;
         quest = null;
         greetings = List.of();
+        storyPages = List.of();
+        readingStory = false;
         lines = List.of();
         choices = List.of();
     }
@@ -77,7 +86,9 @@ final class VillageDialogue {
         if (choice == null || (choice != Choice.LEAVE && !choices.contains(choice))) return Result.STAY;
         switch (choice) {
             case TRADE -> { return Result.TRADE; }
-            case NEXT -> { page++; showGreeting(tasks); }
+            case NEXT -> { page++; if(readingStory)showStory();else showGreeting(tasks); }
+            case STORY -> { readingStory=true;page=0;showStory(); }
+            case STORY_DONE -> { return Result.STORY_DONE; }
             case SIDE_QUEST -> showQuest(SideQuests.offeredBy(speaker.id()), tasks, null);
             case BACK, LATER -> showGreeting(tasks);
             case ACCEPT -> {
@@ -100,12 +111,17 @@ final class VillageDialogue {
     private void showGreeting(SideQuests tasks) {
         quest = null;
         List<Choice> options = new ArrayList<>(3);
+        if (!storyPages.isEmpty()) options.add(Choice.STORY);
         options.add(page + 1 < greetings.size() ? Choice.NEXT : Choice.LEAVE);
         if (SideQuests.offeredBy(speaker.id()) != null) options.add(Choice.SIDE_QUEST);
         if (speaker.role() == Npc.Role.SMITH) options.add(Choice.TRADE);
         if (SideQuests.CORD_SOURCE.equals(speaker.id())
                 && tasks.status(SideQuests.Task.FORGE_CORD) == SideQuests.Status.ACTIVE) options.add(Choice.PICK_UP);
         say(greetings.get(page), options, 0);
+    }
+
+    private void showStory(){
+        say(storyPages.get(page),List.of(page+1<storyPages.size()?Choice.NEXT:Choice.STORY_DONE),0);
     }
 
     private void showQuest(SideQuests.Task task, SideQuests tasks, String reply) {
@@ -134,21 +150,6 @@ final class VillageDialogue {
     }
 
     private static List<String> wrap(String text) {
-        List<String> result = new ArrayList<>();
-        StringBuilder line = new StringBuilder();
-        for (String word : text.split("\\s+")) {
-            if (!line.isEmpty() && line.length() + 1 + word.length() > COLUMNS) {
-                result.add(line.toString());
-                line.setLength(0);
-            }
-            while (word.length() > COLUMNS) {
-                result.add(word.substring(0, COLUMNS));
-                word = word.substring(COLUMNS);
-            }
-            if (!line.isEmpty()) line.append(' ');
-            line.append(word);
-        }
-        if (!line.isEmpty()) result.add(line.toString());
-        return List.copyOf(result);
+        return DialogueText.wrap(text,DialogueText.VILLAGE_WIDTH);
     }
 }

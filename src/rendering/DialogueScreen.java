@@ -9,17 +9,16 @@ import java.awt.image.BufferedImage;
 
 /** Read-only drawing and button geometry for the paused conversation. */
 final class DialogueScreen {
-    private static final Color INK = new Color(0x111C1B), SHADOW = new Color(0x0C1515);
-    private static final Color EDGE = new Color(0xA07B4D), GOLD = new Color(0xECC589), CREAM = new Color(0xF7E9CE);
-    private static final Color DIM = new Color(0xB6C6BB), READY = new Color(0xB6E99B);
-    private static final Font BODY = new Font(Font.MONOSPACED, Font.BOLD, 12);
+    private static final Color INK=UiTheme.PANEL,SHADOW=UiTheme.WELL,EDGE=UiTheme.BRASS,
+            GOLD=UiTheme.GOLD,CREAM=UiTheme.CREAM,DIM=UiTheme.MUTED,READY=UiTheme.READY;
+    private static final Font BODY=DialogueText.BODY,NAME=new Font(Font.SERIF,Font.BOLD,14);
     private static final Font LABEL = new Font(Font.MONOSPACED, Font.BOLD, 10);
     private static final Font SMALL = new Font(Font.MONOSPACED, Font.PLAIN, 10);
     private static final int LEFT = 124, RIGHT = 467, BOTTOM = 345, TEXT_X = 136, BUTTON_Y = 315;
     private static final int QUEST_TOP = 198, TALK_TOP = 238;
     private static final int GAP = 6;
-    private static final GradientPaint SHADE = new GradientPaint(0, 145, new Color(6, 16, 15, 0),
-            0, GamePanel.VIEW_H, new Color(6, 14, 14, 214));
+    private static final GradientPaint SHADE=new GradientPaint(0,145,UiTheme.shade(0),
+            0,GamePanel.VIEW_H,UiTheme.shade(224));
 
     private DialogueScreen() { }
 
@@ -54,37 +53,26 @@ final class DialogueScreen {
         try {
             int top = panelTop(dialogue);
             g.setPaint(SHADE);
-            g.fillRect(0, 145, GamePanel.VIEW_W, GamePanel.VIEW_H - 145);
+            UiTheme.coverViewport(g);
             panel(g, LEFT, top, RIGHT - LEFT, BOTTOM - top, 7, INK, EDGE);
             g.setColor(GOLD);
             g.drawLine(LEFT + 12, top, RIGHT - 43, top);
-            g.setColor(new Color(0x465248));
+            g.setColor(UiTheme.BRASS_DARK);
             g.drawLine(TEXT_X, BOTTOM - 4, RIGHT - 12, BOTTOM - 4);
 
-            BufferedImage portrait = dialogue.speaker().portrait();
-            if (portrait != null) g.drawImage(portrait, 68 - portrait.getWidth() / 2,
-                    BOTTOM - portrait.getHeight(), null);
+            drawPortrait(g,dialogue.speaker().portrait(),top);
             nameplate(g, dialogue.speaker().name(), top);
 
             Rectangle close = closeBounds(dialogue);
             panel(g, close.x, close.y, close.width, close.height, 4, SHADOW, EDGE);
             centered(g, "Esc", close.x + close.width / 2, close.y + 12, SMALL, DIM);
 
-            int remaining = dialogue.visibleCharacters(), textY = top + 27;
-            g.setFont(BODY);
-            g.setColor(CREAM);
-            for (String line : dialogue.lines()) {
-                int available = Math.min(remaining, line.length());
-                if (available == 0) break;
-                g.drawString(available == line.length() ? line : line.substring(0, available), TEXT_X, textY);
-                textY += 14;
-                remaining -= available;
-            }
+            drawSpeech(g,dialogue,top);
             if (dialogue.quest() != null) drawQuest(g, dialogue.quest(), tasks);
             for (int i = 0; i < dialogue.choices().size(); i++) {
                 Rectangle r = choiceBounds(i, dialogue.choices().size());
                 boolean selected = i == dialogue.selected();
-                panel(g, r.x, r.y, r.width, r.height, 4, selected ? new Color(0x57452F) : SHADOW,
+                panel(g, r.x, r.y, r.width, r.height, 4, selected ? UiTheme.WALNUT_LIGHT : SHADOW,
                         selected ? GOLD : EDGE);
                 centered(g, dialogue.choices().get(i).label, r.x + r.width / 2, r.y + 14,
                         LABEL, selected ? CREAM : DIM);
@@ -94,17 +82,43 @@ final class DialogueScreen {
         }
     }
 
+    private static void drawPortrait(Graphics2D g,BufferedImage portrait,int top){
+        int x=15,width=101,height=BOTTOM-top;
+        panel(g,x,top,width,height,7,SHADOW,EDGE);
+        if(portrait==null)return;
+        double scale=Math.min((width-12)/(double)portrait.getWidth(),(height-12)/(double)portrait.getHeight());
+        int w=(int)Math.round(portrait.getWidth()*scale),h=(int)Math.round(portrait.getHeight()*scale);
+        g.drawImage(portrait,x+(width-w)/2,top+(height-h)/2,w,h,null);
+    }
+
+    private static void drawSpeech(Graphics2D parent,VillageDialogue dialogue,int top){
+        int remaining=dialogue.visibleCharacters(),baseline=top+27;
+        Graphics2D g=(Graphics2D)parent.create();
+        try{
+            int bottom=dialogue.quest()==null?BUTTON_Y-5:257;
+            g.clipRect(TEXT_X,top+13,DialogueText.VILLAGE_WIDTH,bottom-top-13);
+            g.setFont(BODY);g.setColor(CREAM);
+            for(String line:dialogue.lines()){
+                int available=Math.min(remaining,line.length());
+                if(available==0)break;
+                g.drawString(line.substring(0,available),TEXT_X,baseline);
+                baseline+=DialogueText.LINE_HEIGHT;
+                remaining-=available;
+            }
+        }finally{g.dispose();}
+    }
+
     private static void nameplate(Graphics2D g, String name, int top) {
-        g.setFont(BODY);
+        g.setFont(NAME);
         int width = Math.max(120, g.getFontMetrics().stringWidth(name) + 25);
-        panel(g, LEFT + 4, top - 17, width, 23, 6, new Color(0x3B3124), GOLD);
+        panel(g, LEFT + 4, top - 17, width, 23, 6, UiTheme.WALNUT, GOLD);
         g.setColor(GOLD);
         g.drawString(name, LEFT + 16, top - 2);
     }
 
     private static void drawQuest(Graphics2D g, SideQuests.Task quest, SideQuests tasks) {
         SideQuests.Status status = tasks.status(quest);
-        g.setColor(new Color(0x504A38));
+        g.setColor(UiTheme.BRASS_DARK);
         g.fillRect(TEXT_X, 257, RIGHT - TEXT_X - 11, 1);
         g.setFont(BODY);
         g.setColor(GOLD);

@@ -36,7 +36,9 @@ public final class World {
     final int[][] tile = new int[rows][cols], variant = new int[rows][cols];
     final Palisade palisade;
     final ForestRegion forest;
+    final BirdFlocks birds;
     final MountainRiver mountain;
+    final AgyuHome home;
     final DayNightCycle dayNight=new DayNightCycle();
     private long navigationVersion;
     final List<Tree> trees = new ArrayList<>();
@@ -73,6 +75,7 @@ public final class World {
             buildings.add(new Building((lot[0]+.5)*T,lot[1]*T,lot[2]));
             rect(lot[0]-3,lot[1]-3,lot[0]+3,lot[1],GRASS);
         }
+        home=new AgyuHome(buildings.get(13)); // The east house beside Agyu's starting court.
         palisade=new Palisade(this);
         // Three continuous avenues; the center avenue clears the gathering-house lots.
         // Only these avenues can cross water, so driveways cannot create private bridges.
@@ -128,6 +131,7 @@ public final class World {
         }
         mountain=new MountainRiver(this);
         forest=new ForestRegion(this,seed);
+        birds=new BirdFlocks(this,seed);
         cacheTerrainEdges();
         for (Tree tree : trees) index(tree);
         for (Building house : buildings) index(house);
@@ -147,6 +151,9 @@ public final class World {
     // [BLOCK: REGION BOUNDS] World.inVillage - Identify the protected interior inside the wooden perimeter.
     boolean inVillage(double x,double y){
         return x>=villageCell(2)*T&&y>=villageCell(2)*T&&x<villageCell(VILLAGE_COLS-2)*T&&y<villageCell(VILLAGE_ROWS-2)*T;
+    }
+    static boolean villageTile(int c,int r){
+        return c>=villageCell(2)&&c<villageCell(VILLAGE_COLS-2)&&r>=villageCell(2)&&r<villageCell(VILLAGE_ROWS-2);
     }
     // [BLOCK: TERRAIN CLEARANCE] World.dryFootprint - Reject a tree base that would grow into water or the wooden perimeter.
     private boolean dryFootprint(Rectangle2D box){
@@ -340,7 +347,7 @@ public final class World {
     // [BLOCK: COLLISION: INDEXED SEARCH] World.blocked - Query solid terrain and nearby bucket colliders.
     boolean blocked(Rectangle2D box){return blocked(box,null);}
     boolean blocked(Rectangle2D box,Building doorway) {
-        if(box.getMinY()>=rows*T)return !TankPortal.onFloor(box);
+        if(box.getMinY()>=rows*T)return !AgyuHome.onFloor(box)&&!TankPortal.onFloor(box);
         int c0=col(box.getMinX()),c1=col(Math.nextDown(box.getMaxX()));
         int r0=row(box.getMinY()),r1=row(Math.nextDown(box.getMaxY()));
         for(int r=r0;r<=r1;r++)for(int c=c0;c<=c1;c++){
@@ -354,7 +361,7 @@ public final class World {
     }
     // [BLOCK: VERIFICATION: REFERENCE SEARCH] World.blockedBruteForce - Check every obstacle for comparison with the spatial index.
     boolean blockedBruteForce(Rectangle2D box) {
-        if(box.getMinY()>=rows*T)return !TankPortal.onFloor(box);
+        if(box.getMinY()>=rows*T)return !AgyuHome.onFloor(box)&&!TankPortal.onFloor(box);
         for(int r=row(box.getMinY());r<=row(Math.nextDown(box.getMaxY()));r++)
             for(int c=col(box.getMinX());c<=col(Math.nextDown(box.getMaxX()));c++)
                 if(solidTile(c,r))return true;
@@ -428,23 +435,48 @@ public final class World {
     }
     static final class Building implements Drawable,Obstacle {
         private static final Color SHADOW=new Color(0,0,0,60);
+        private static final BufferedImage SMALL_SHADOW=shadow(GameScale.TRADITIONAL_HOME), LARGE_SHADOW=shadow(1);
         final double x,y;
         final int style;
         final Rectangle2D.Double footprint;
+        private final BufferedImage sprite,shadow;
         private final HouseDoorArt door;
+        private final int left,top,footX,footY,shadowTop,roofY;
+        private final double doorCenter,threshold;
         private double doorProgress;
         private boolean sheltered;
         // [BLOCK: FUNCTION] World.Building - Initialize Building state.
         Building(double x,double y,int style){
             this.x=x;this.y=y;this.style=style;
+            sprite=VillageArt.houses[style];
             door=VillageArt.doors[style];
             double scale=style<4?GameScale.TRADITIONAL_HOME:1;
+            shadow=style<4?SMALL_SHADOW:LARGE_SHADOW;
             footprint=new Rectangle2D.Double(x-73*scale,y-74*scale,146*scale,74*scale);
+            footX=(int)Math.round(x);footY=(int)Math.round(y);
+            left=footX-sprite.getWidth()/2;top=footY-sprite.getHeight()+1;
+            shadowTop=footY-(int)Math.round(12*scale);
+            doorCenter=door==null?x:left+door.x+door.width/2.0;
+            threshold=door==null?y-24:Math.min(y-9,top+door.y+door.height);
+            int ridge=0,center=sprite.getWidth()/2;
+            while(ridge<sprite.getHeight()/2&&(sprite.getRGB(center,ridge)>>>24)<128)ridge++;
+            roofY=top+ridge;
         }
-        double doorX(){return door==null?x:x+door.x+door.width/2.0-112;}
-        double doorY(){return door==null?y-24:y+Math.min(-9,door.y+door.height-191);}
-        int doorTop(){return door==null?-50:door.y-191;}
+        private static BufferedImage shadow(double scale){
+            int width=(int)Math.round(162*scale),height=(int)Math.round(20*scale);
+            BufferedImage image=new BufferedImage(width,height,BufferedImage.TYPE_INT_ARGB);
+            Graphics2D g=image.createGraphics();
+            try{g.setColor(SHADOW);g.fillOval(0,0,width,height);}finally{g.dispose();}
+            return image;
+        }
+        double doorX(){return doorCenter;}
+        double doorY(){return threshold;}
+        int doorTop(){return door==null?-50:top+door.y-footY;}
         int doorWidth(){return door==null?16:door.width;}
+        int roofY(){return roofY;}
+        boolean visibleIn(int cx,int cy,int width,int height){
+            return left<cx+width&&left+sprite.getWidth()>cx&&top<cy+height&&shadowTop+shadow.getHeight()>cy;
+        }
         void doorProgress(double progress){doorProgress=progress;}
         double doorProgress(){return doorProgress;}
         boolean sheltered(){return sheltered;}
@@ -459,13 +491,9 @@ public final class World {
         public double sortY(){return y;}
         // [BLOCK: FUNCTION] World.draw - Render draw using the current graphics state.
         public void draw(Graphics2D g,int cx,int cy,double alpha){
-            BufferedImage image=VillageArt.houses[style];
-            int sx=(int)Math.round(x)-cx,sy=(int)Math.round(y)-cy;
-            double scale=style<4?GameScale.TRADITIONAL_HOME:1;
-            g.setColor(SHADOW);g.fillOval(sx-(int)Math.round(81*scale),sy-(int)Math.round(12*scale),(int)Math.round(162*scale),(int)Math.round(20*scale));
-            int left=sx-image.getWidth()/2,top=sy-image.getHeight()+1;
-            g.drawImage(image,left,top,null);
-            if(door!=null)door.draw(g,left,top,doorProgress);
+            g.drawImage(shadow,footX-shadow.getWidth()/2-cx,shadowTop-cy,null);
+            g.drawImage(sprite,left-cx,top-cy,null);
+            if(door!=null)door.draw(g,left-cx,top-cy,doorProgress);
         }
     }
     static final class Tree implements Drawable,Obstacle {

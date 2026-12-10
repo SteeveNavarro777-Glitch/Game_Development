@@ -33,6 +33,7 @@ public final class Player implements Drawable, Damageable {
     private final ShieldGuard shield = new ShieldGuard();
     private final ShieldBash bash = new ShieldBash();
     private final JumpMotion jump = new JumpMotion();
+    private boolean jumpOnLanding;
     private final EnergyMeter energy = new EnergyMeter();
     private final DashMotion dash = new DashMotion();
     private final ShieldMeter protection = new ShieldMeter();
@@ -285,7 +286,15 @@ public final class Player implements Drawable, Damageable {
         dash.updateCooldown(dt);
         if (alive()) energy.update(dt, state != State.RUN && state != State.DASH);
         boolean wasAirborne = jump.airborne();
-        if (jump.update(dt) && alive()) {Fx.dust(x, y);GameSfx.play("jump_land");}
+        boolean jumpPressed = keys.pressed(KeyHandler.JUMP);
+        if (keys.guard || state == State.HURT || state == State.DEAD) jumpOnLanding = false;
+        else if (jumpPressed && jump.nearLanding()) jumpOnLanding = true;
+        boolean landed = jump.update(dt);
+        boolean repeatJump = landed && jumpOnLanding;
+        if (landed) {
+            jumpOnLanding = false;
+            if (alive()) {Fx.dust(x, y);GameSfx.play("jump_land");}
+        }
         if (state == State.DEAD) {
             resetCombo();
             return;
@@ -321,7 +330,7 @@ public final class Player implements Drawable, Damageable {
         }
         // Guard wins simultaneous ground inputs, but never snaps an airborne hop down.
         boolean freeToJump = state == State.IDLE || state == State.WALK || state == State.RUN;
-        if (keys.pressed(KeyHandler.JUMP) && freeToJump && !keys.guard && !wasAirborne) {
+        if (freeToJump && !keys.guard && (repeatJump || (jumpPressed && !wasAirborne))) {
             resetCombo();bash.cancel();jump.begin();
             GameSfx.play("jump_takeoff");
         }
@@ -483,21 +492,31 @@ public final class Player implements Drawable, Damageable {
     private void setState(State s) { if (state != s) { state = s; stateTime = 0; } }
 
     void arriveThroughPortal(TankPortal.Passage passage){
-        x=passage.x();y=passage.y();dir=passage.facing();
+        arriveAt(passage.x(),passage.y(),passage.facing());
+    }
+
+    void arriveAt(double x,double y,Dir facing){
+        this.x=x;this.y=y;dir=facing;
         vx=vy=kbx=kby=0;
+        jumpOnLanding=false;
         resetCombo();
         setState(State.IDLE);
         savePrev();
+    }
+
+    void restAtHome(){
+        hp=maxHp;
+        energy.restoreProgress(EnergyMeter.MAX,false,0);
     }
 
     // [BLOCK: FUNCTION] Player.move - Handle move for Player.
     private void move(double mx, double my, World w) {
         int steps=Math.max(1,(int)Math.ceil(Math.max(Math.abs(mx),Math.abs(my))/3));
         double dx=mx/steps,dy=my/steps;
-        boolean inHall=TankPortal.roomIndex(x,y)>=0;
+        boolean inRoom=y>=w.rows*World.T;
         for(int i=0;i<steps;i++){
             if(dx!=0){double old=x;x=Math.max(16,Math.min(w.cols*World.T-16,x+dx));if(w.blocked(feetBox())){x=old;vx=0;dx=0;}else if(Math.abs(x-old-dx)>1e-6){vx=0;dx=0;}}
-            if(dy!=0){double old=y;y=inHall?y+dy:Math.max(48,Math.min(w.rows*World.T-4,y+dy));if(w.blocked(feetBox())){y=old;vy=0;dy=0;}else if(Math.abs(y-old-dy)>1e-6){vy=0;dy=0;}}
+            if(dy!=0){double old=y;y=inRoom?y+dy:Math.max(48,Math.min(w.rows*World.T-4,y+dy));if(w.blocked(feetBox())){y=old;vy=0;dy=0;}else if(Math.abs(y-old-dy)>1e-6){vy=0;dy=0;}}
             if(dx==0&&dy==0)break;
         }
     }

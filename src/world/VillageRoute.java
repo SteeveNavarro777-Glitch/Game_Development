@@ -12,6 +12,7 @@ final class VillageRoute {
     }
 
     private final int width, height;
+    private final boolean villageOnly;
     private Spot goal;
     private Spot direct, start;
     private List<Spot> path = List.of();
@@ -20,8 +21,13 @@ final class VillageRoute {
     private double retry;
 
     VillageRoute(int width, int height) {
+        this(width,height,false);
+    }
+
+    VillageRoute(int width,int height,boolean villageOnly) {
         this.width = width;
         this.height = height;
+        this.villageOnly=villageOnly;
     }
 
     Spot next(World world, double x, double y, Spot destination, double dt) {
@@ -34,13 +40,14 @@ final class VillageRoute {
             path = List.of();
             step = 0;
             retry = .75;
-            if (clear(world, x, y, goal, width, height)) {
+            if ((!villageOnly||world.inVillage(x,y)&&world.inVillage(goal.x,goal.y))
+                    &&clear(world, x, y, goal, width, height)) {
                 direct = goal;
             } else {
-                Point from = access(world, x, y, width, height, null);
-                Point to = access(world, goal.x, goal.y, width, height, null);
+                Point from = access(world, x, y, width, height, null,villageOnly);
+                Point to = access(world, goal.x, goal.y, width, height, null,villageOnly);
                 if (from == null || to == null) return null;
-                List<Point> route = Pathfinder.find(world, from.x, from.y, to.x, to.y);
+                List<Point> route = Pathfinder.find(world, from.x, from.y, to.x, to.y,villageOnly);
                 if (route.isEmpty() && !from.equals(to)) return null;
                 start = Spot.center(from);
                 path = route.stream().map(Spot::center).toList();
@@ -62,12 +69,16 @@ final class VillageRoute {
     }
 
     static Point access(World world, double x, double y, int width, int height, int[][] reachable) {
+        return access(world,x,y,width,height,reachable,false);
+    }
+
+    static Point access(World world,double x,double y,int width,int height,int[][] reachable,boolean villageOnly) {
         Point best = null;
         double closest = Double.POSITIVE_INFINITY;
         int col = World.col(x), row = World.row(y);
         for (int r = row - 2; r <= row + 2; r++) {
             for (int c = col - 2; c <= col + 2; c++) {
-                if (!world.walkable(c, r) || (reachable != null && reachable[r][c] < 0)) continue;
+                if((villageOnly&&!World.villageTile(c,r))||!world.walkable(c,r)||(reachable!=null&&reachable[r][c]<0))continue;
                 Spot center = new Spot((c + .5) * World.T, (r + .5) * World.T);
                 double distance = center.distance(x, y);
                 if (distance < closest && clear(world, x, y, center, width, height)) {

@@ -104,12 +104,15 @@ public final class ForestTests {
         tap(panel,KeyEvent.VK_J);check(actor.comboStep()>0,"Removing the combo panel disabled attacks");
         BufferedImage hud=new BufferedImage(GamePanel.VIEW_W,GamePanel.VIEW_H,BufferedImage.TYPE_INT_ARGB);Graphics2D g=hud.createGraphics();
         try{Method draw=GamePanel.class.getDeclaredMethod("drawHud",Graphics2D.class);draw.setAccessible(true);draw.invoke(panel,g);}finally{g.dispose();}
-        boolean emptyAttackArea=true;for(int y=112;y<160;y++)for(int x=294;x<470;x++)if((hud.getRGB(x,y)>>>24)!=0)emptyAttackArea=false;
+        boolean emptyAttackArea=true;for(int y=112;y<160;y++)for(int x=294;x<470;x++)
+            if((x<316||y>153)&&(hud.getRGB(x,y)>>>24)!=0)emptyAttackArea=false;
         check(emptyAttackArea,"Removed combo card still covers the attacking scene");
         actor.damage(100,0,0);Fx.clear();panel.update(.1);tap(panel,KeyEvent.VK_R);
         enemies=(List<Enemy>)get(panel,"enemies");check(enemies.size()==((ForestEncounters)get(panel,"forestEncounters")).initialPopulation()&&enemies.stream().allMatch(Enemy::alive),"Restart retained old encounter slots");
         population=(ForestEncounters)get(panel,"forestEncounters");for(double timer:(double[])get(population,"cooldowns"))check(timer==0,"Restart retained a forest respawn cooldown");
-        tap(panel,KeyEvent.VK_N);check(!((List<?>)get(panel,"path")).isEmpty(),"Closed gates hide the outbound objective trail");
+        tap(panel,KeyEvent.VK_N);check(!((List<?>)get(panel,"path")).isEmpty(),"The first story task has no trail to the Elder");
+        QuestLog quests=(QuestLog)get(panel,"quests");
+        quests.finish(QuestLog.BRIEFING);quests.finish(QuestLog.STONE);panel.update(1.0/60);
         actor=(Player)get(panel,"player");int[] guardian=World.TRAIL_SITES[4];
         actor.x=actor.px=(guardian[0]+.5)*World.T;actor.y=actor.py=(guardian[1]+.5)*World.T;
         ForestTests.openGates((World)get(panel,"world"));
@@ -119,7 +122,10 @@ public final class ForestTests {
         Point destination=path.get(path.size()-1);
         check(TankPortal.entranceNear((destination.x+.5)*World.T,(destination.y+.5)*World.T,1)>=0,
                 "The forest route does not lead to a portal entrance");
-
+        int builds=(int)get(panel,"pathBuilds");
+        for(int i=0;i<120;i++)panel.update(1.0/60);
+        check((int)get(panel,"pathBuilds")==builds&&get(panel,"path")==path,
+                "An unchanged player tile and objective rebuilt the route");
     }
     // [BLOCK: RENDER EVIDENCE] ForestTests.previews - Export the expanded world and an actual forest combat camera without the combo panel.
     @SuppressWarnings("unchecked")

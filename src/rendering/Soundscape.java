@@ -9,7 +9,7 @@ final class Soundscape {
     private int previousRoom = Integer.MIN_VALUE;
     private boolean previousWorldAudible;
 
-    void update(double dt, World world, Player player, List<VillageGuard> guards,
+    void update(double dt, World world, Player player, List<VillageGuard> guards, List<Enemy> enemies,
                 int room, double portalDistance, boolean worldAudible) {
         if (!GameSfx.active()) return;
         timeUntilSample -= dt;
@@ -27,6 +27,7 @@ final class Soundscape {
                 levels[GameSfx.Bed.DAY_BIRDS.ordinal()] = .22f * (1 - dark);
                 levels[GameSfx.Bed.NIGHT_INSECTS.ordinal()] = .20f * dark;
                 if (world.forest.contains(player.x, player.y)) levels[GameSfx.Bed.FOREST_WIND.ordinal()] = .13f;
+                levels[GameSfx.Bed.WILDLIFE_BOAR_WALK.ordinal()] = ForestAudio.walkingLevel(player, enemies);
                 levels[GameSfx.Bed.RIVER_FLOW.ordinal()] = riverGain(world, player) * .28f;
                 var cove = world.mountain.coveBounds();
                 levels[GameSfx.Bed.WATERFALL.ordinal()] = fade(Math.hypot(player.x - cove.getCenterX(),

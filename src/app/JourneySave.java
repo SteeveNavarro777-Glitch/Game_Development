@@ -10,11 +10,15 @@ import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.regex.Pattern;
 
 /** The versioned local Continue slot. Transient movement and encounter effects are rebuilt on launch. */
 final class JourneySave {
-    private static final int MAGIC=0x41475955,VERSION=2;
+    private static final int MAGIC=0x41475955,VERSION=4;
+    private static final double LEGACY_PHASE_SECONDS=180;
     private static final String FILE_NAME="journey.save";
+    private static final Pattern FORMER_PACT=Pattern.compile("(?i)\\b(?:lost\\s+)?grove\\s+pact\\b");
+    private static final Pattern FORMER_PLACE=Pattern.compile("(?i)\\b(?:lost\\s+)?grove(s?)\\b");
 
     record Hero(double x,double y,Player.Dir facing,int health,double energy,boolean exhausted,double energyDelay,
             int shield,int coins,int[] counts,Inventory.Item[] slots,int selected,
@@ -43,10 +47,19 @@ final class JourneySave {
             Hero hero=readHero(in);
             long seed=in.readLong();
             double elapsed=number(in,1e12),clock=number(in,1e12);
-            int gates=integer(in,0,15),quests=integer(in,0,15);
+            int gates=integer(in,0,15),quests=integer(in,0,version<3?QuestLog.LEGACY_MASK:QuestLog.ALL_MASK);
+            if(version<3){
+                double phase=Math.floor(clock/LEGACY_PHASE_SECONDS);
+                double progress=(clock-phase*LEGACY_PHASE_SECONDS)/LEGACY_PHASE_SECONDS;
+                clock=(phase+progress)*DayNightCycle.PHASE_SECONDS;
+                quests=QuestLog.migrateLegacyMask(quests);
+            }
             int entries=integer(in,0,8);
             List<String> journal=new ArrayList<>(entries);
-            for(int i=0;i<entries;i++)journal.add(in.readUTF());
+            for(int i=0;i<entries;i++){
+                String line=FORMER_PACT.matcher(in.readUTF()).replaceAll(MainStory.PACT_NAME);
+                journal.add(FORMER_PLACE.matcher(line).replaceAll("forest$1"));
+            }
             int[] sideQuests=new int[SideQuests.TASKS.size()];
             for(SideQuests.Task task:SideQuests.TASKS)sideQuests[task.ordinal()]=integer(in,-2,task.goal);
             int spoken=integer(in,0,(1<<(BossIdentity.values().length*BossDialogue.Moment.values().length))-1);
@@ -59,8 +72,11 @@ final class JourneySave {
                 nextRaid=restored.number();
             }
             List<TerritoryEncounter.Checkpoint> bosses=new ArrayList<>();
-            for(BossIdentity ignored:BossIdentity.values())
-                bosses.add(new TerritoryEncounter.Checkpoint(integer(in,0,10_000),integer(in,0,2)));
+            for(BossIdentity boss:BossIdentity.values()){
+                int health=integer(in,0,10_000);
+                if(version<4)health=(int)Math.round(Math.min(1,health/(double)boss.legacyHealth)*boss.health);
+                bosses.add(new TerritoryEncounter.Checkpoint(health,integer(in,0,2)));
+            }
             int total=integer(in,0,100_000);
             List<CoinDrop.Checkpoint> drops=new ArrayList<>(total);
             for(int i=0;i<total;i++)drops.add(new CoinDrop.Checkpoint(number(in,100_000),number(in,100_000),integer(in,1,Integer.MAX_VALUE)));

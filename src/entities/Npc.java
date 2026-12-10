@@ -21,6 +21,8 @@ final class Npc implements Drawable {
     }
     private static final double SPEED=24,TALK_RANGE=46;
     private static final double COMMUTE_SPEED=64, DOOR_SECONDS=.32;
+    private static final double LAST_ERRAND_START=45, ERRAND_RETURN=68, VISIT_SECONDS=5;
+    private static final double LAST_VISIT_EXIT=DayNightCycle.PHASE_SECONDS-DayNightCycle.TRANSITION_SECONDS-8;
     private static final Color SHADOW=new Color(0,0,0,65);
     private final String id,name;
     private final Role role;
@@ -34,10 +36,15 @@ final class Npc implements Drawable {
     private Action action=Action.IDLE;
     private List<Point> path=List.of();
     private int pathIndex;
-    private enum Routine { DAY, HOMEWARD, ENTERING, INSIDE, LEAVING, WORKWARD }
+    private enum Routine { DAY, ERRAND, HOMEWARD, ENTERING, INSIDE, LEAVING, WORKWARD }
     private Routine routine=Routine.DAY;
-    private final VillageRoute commute=new VillageRoute(8,5);
+    private final VillageRoute commute=new VillageRoute(8,5,true);
     private final VillageRoute.Spot station;
+    private List<VillageRoute.Spot> districts=List.of();
+    private VillageRoute.Spot errand;
+    private double departAt,errandWait,stayUntil;
+    private long lastOuting;
+    private boolean dayVisit;
     private World.Building home;
     private VillageRoute.Spot doorstep,interior;
     private double doorTime;
@@ -76,6 +83,9 @@ final class Npc implements Drawable {
         doorstep=new VillageRoute.Spot(house.doorX(),house.y+8);
         interior=new VillageRoute.Spot(house.doorX(),house.doorY());
     }
+    void assignDayTrips(List<VillageRoute.Spot> destinations,double departure){
+        districts=List.copyOf(destinations);departAt=departure;
+    }
     World.Building home(){return home;}
     void restoreSchedule(World world){
         if(home==null||!world.dayNight.night())return;
@@ -85,7 +95,7 @@ final class Npc implements Drawable {
     }
     VillageRoute.Spot doorstep(){return doorstep;}
     boolean visible(){return routine!=Routine.INSIDE;}
-    boolean outdoors(){return routine==Routine.DAY||routine==Routine.HOMEWARD||routine==Routine.WORKWARD;}
+    boolean outdoors(){return routine==Routine.DAY||routine==Routine.ERRAND||routine==Routine.HOMEWARD||routine==Routine.WORKWARD;}
     boolean available(){return outdoors()&&raidHealth>0;}
     boolean canBeRaided(){return home!=null&&raidHealth>0;}
     void hitByRaid(){if(canBeRaided())raidHealth--;}
@@ -123,7 +133,7 @@ final class Npc implements Drawable {
             action=Action.WORK;
             if(role==Role.SMITH){
                 hammerWait-=dt;
-                if(hammerWait<=0){hammerWait=1.28;GameSfx.nearbyVariant("smith_hammer",3,x,y);}
+                if(hammerWait<=0){hammerWait=1.28;GameSfx.backgroundNear("smith_hammer",3,x,y);}
             }
             return;
         }
@@ -152,20 +162,33 @@ final class Npc implements Drawable {
     }
     private boolean updateRoutine(double dt,World world){
         DayNightCycle clock=world.dayNight;
-        boolean homeTime=clock.night()||clock.phaseSeconds()>=DayNightCycle.PHASE_SECONDS-DayNightCycle.TRANSITION_SECONDS;
+        boolean homeTime=clock.shelterTime();
         if(!homeTime)raidHealth=3;
         if(raidHealth==0&&outdoors()){action=Action.IDLE;return true;}
-        if(homeTime&&(routine==Routine.DAY||routine==Routine.WORKWARD)){
-            path=List.of();pathIndex=0;routine=Routine.HOMEWARD;
-        }else if(!homeTime&&routine==Routine.HOMEWARD){
+        if(homeTime&&(routine==Routine.DAY||routine==Routine.ERRAND||routine==Routine.WORKWARD)){
+            path=List.of();pathIndex=0;routine=Routine.HOMEWARD;dayVisit=false;
+        }else if(!homeTime&&routine==Routine.HOMEWARD&&!dayVisit){
             routine=Routine.WORKWARD;
-        }else if(!homeTime&&routine==Routine.INSIDE){
+        }else if(!homeTime&&routine==Routine.INSIDE&&clock.elapsed()>=stayUntil
+                &&(stayUntil==0||clock.phaseSeconds()<LAST_VISIT_EXIT)){
             home.sheltered(false);
             changeDoorwayState(Routine.LEAVING);
+        }else if(!homeTime&&routine==Routine.DAY&&!districts.isEmpty()&&lastOuting!=clock.number()
+                &&clock.phaseSeconds()>=departAt&&clock.phaseSeconds()<LAST_ERRAND_START){
+            lastOuting=clock.number();
+            errand=districts.get((int)((lastOuting-1)%districts.size()));
+            errandWait=2.5;
+            path=List.of();pathIndex=0;routine=Routine.ERRAND;
         }
         action=Action.IDLE;
         switch(routine){
             case DAY: return false;
+            case ERRAND:
+                if(clock.phaseSeconds()<ERRAND_RETURN&&commute(dt,world,errand))errandWait-=dt;
+                if(errandWait<=0||clock.phaseSeconds()>=ERRAND_RETURN){
+                    dayVisit=true;routine=Routine.HOMEWARD;
+                }
+                break;
             case HOMEWARD:
                 if(commute(dt,world,doorstep))changeDoorwayState(Routine.ENTERING);
                 break;
@@ -173,7 +196,7 @@ final class Npc implements Drawable {
                 if(commute(dt,world,station)){waitTime=.5;routine=Routine.DAY;}
                 break;
             case ENTERING, LEAVING:
-                crossDoorway(dt,world);
+                crossDoorway(dt,world,homeTime);
                 break;
             case INSIDE: break;
         }
@@ -194,7 +217,7 @@ final class Npc implements Drawable {
         return destination.distance(x,y)<.1;
     }
 
-    private void crossDoorway(double dt,World world){
+    private void crossDoorway(double dt,World world,boolean homeTime){
         boolean entering=routine==Routine.ENTERING;
         VillageRoute.Spot end=entering?interior:doorstep;
         if(doorTime<DOOR_SECONDS){
@@ -209,6 +232,8 @@ final class Npc implements Drawable {
             if(doorTime>=2*DOOR_SECONDS){
                 routine=entering?Routine.INSIDE:Routine.WORKWARD;
                 home.sheltered(entering);
+                stayUntil=entering&&dayVisit&&!homeTime?world.dayNight.elapsed()+VISIT_SECONDS:0;
+                dayVisit=false;
                 GameSfx.nearby("house_door_latch",home.doorX(),home.doorY());
             }
         }

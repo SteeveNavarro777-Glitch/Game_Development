@@ -32,7 +32,7 @@ final class PortalTransition {
             cover=cover*cover*(3-2*cover);
             Color tint=TankPortal.accent(passage.room());
             g.setColor(new Color(7,10,22,(int)(255*cover)));
-            g.fillRect(0,0,GamePanel.VIEW_W,GamePanel.VIEW_H);
+            UiTheme.coverViewport(g);
             double brightness=arriving?1-phase:Math.min(1,phase*4);
             double spin=elapsed*6;
             int radius=(int)(arriving?14+phase*94:26+phase*22);

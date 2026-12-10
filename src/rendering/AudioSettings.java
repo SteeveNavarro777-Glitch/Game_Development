@@ -60,8 +60,6 @@ final class AudioSettings {
         boolean audible = effects && master > 0;
         GameSfx.setMasterGain(masterGain());
         GameSfx.setEnabled(audible);
-        ForestAudio.setMasterGain(masterGain());
-        ForestAudio.setEnabled(audible);
     }
 
     void save() {
@@ -92,10 +90,6 @@ final class AudioSettings {
     }
 
     static int clamp(int value) { return Math.max(0, Math.min(100, value)); }
-
-    static float decibels(float gain) {
-        return gain <= 0 ? -80 : (float) (20 * Math.log10(gain));
-    }
 
     private static int percent(String value) {
         try { return clamp(Integer.parseInt(value)); }

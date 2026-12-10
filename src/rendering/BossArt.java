@@ -12,12 +12,7 @@ final class BossArt {
         TANK("tank", 5, 5, 5, 5),
         MAGE("mage", 6, 6, 6, 6),
         FIGHTER("fighter", 5, 7, 6, 5, 6),
-        BURNING("burning", 4, 4, 5, 4),
-        KNIGHT("knight", 5, 6, 7, 4, 5),
-        QUAKE("quake", 4),
-        SPIKES("spikes", 4),
-        BOULDER("boulder", 1, 1, 1, 1),
-        SLASH("slash", 4);
+        BURNING("burning", 4, 4, 5, 4);
 
         final String file;
         final int[] rowLengths;
@@ -35,22 +30,17 @@ final class BossArt {
     }
 
     static final int WIDTH = 192, HEIGHT = 144, ANCHOR_X = 96, ANCHOR_Y = 132;
-    static final Sequence QUAKE = new Sequence(Sheet.QUAKE, 0, 0, 4);
-    static final Sequence SPIKES = new Sequence(Sheet.SPIKES, 0, 0, 4);
-    static final Sequence SLASH = new Sequence(Sheet.SLASH, 0, 0, 4);
     private static final Sequence[][] POSES = characterPoses();
     private static volatile Map<Sheet, BufferedImage[][]> frames;
 
     private static final Map<Sheet, BufferedImage[][][]> directional = new EnumMap<>(Sheet.class);
     static BufferedImage directionalFrame(Sheet sheet, Anim anim, Player.Dir dir, int index, int length) {
-        if(sheet==Sheet.BURNING) sheet=Sheet.FIGHTER;
         var poses=directional.get(sheet);
         if(poses==null)return null;
         return poses[dir.ordinal()][anim.ordinal()][Math.min(7,Math.floorMod(index, length)*8/length)];
     }
     private static final Map<Sheet, BufferedImage[][][]> skills = new EnumMap<>(Sheet.class);
     static BufferedImage skillFrame(Sheet sheet, Player.Dir dir, int skill, int frame) {
-        if(sheet==Sheet.BURNING)sheet=Sheet.FIGHTER;
         var a=skills.get(sheet);
         return a==null||skill<0||skill>=a[dir.ordinal()].length?null:a[dir.ordinal()][skill][Math.max(0,Math.min(7,frame))];
     }
@@ -62,7 +52,7 @@ final class BossArt {
 
     private static Sequence[][] characterPoses() {
         Sequence[][] poses = new Sequence[Sheet.values().length][Anim.values().length];
-        for (Sheet sheet : new Sheet[]{Sheet.TANK, Sheet.MAGE, Sheet.FIGHTER, Sheet.BURNING, Sheet.KNIGHT}) {
+        for (Sheet sheet : Sheet.values()) {
             for (Anim anim : Anim.values()) poses[sheet.ordinal()][anim.ordinal()] = definePose(sheet, anim);
         }
         return poses;
@@ -102,15 +92,6 @@ final class BossArt {
                 case ATTACK -> new Sequence(sheet, 2, 0, 5);
                 case POWER -> new Sequence(sheet, 3, 0, 4);
             };
-            case KNIGHT -> switch (anim) {
-                case IDLE -> new Sequence(sheet, 0, 0, 5);
-                case WALK -> new Sequence(sheet, 1, 0, 6);
-                case HURT -> new Sequence(sheet, 4, 0, 1);
-                case DEATH -> new Sequence(sheet, 4, 0, 5);
-                case ATTACK -> new Sequence(sheet, 2, 0, 7);
-                case POWER, SKILL -> new Sequence(sheet, 3, 0, 4);
-            };
-            default -> throw new IllegalArgumentException("No character poses for " + sheet);
         };
     }
 
@@ -154,10 +135,6 @@ final class BossArt {
 
     private static BufferedImage read(String name) throws IOException {
         return Assets.readImage("res/bosses/" + name);
-    }
-
-    static BufferedImage boulderFrame(int index) {
-        return frames.get(Sheet.BOULDER)[index][0];
     }
 
     static void draw(Graphics2D g, BufferedImage image, int x, int y, boolean mirrored) {

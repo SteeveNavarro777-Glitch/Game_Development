@@ -17,7 +17,7 @@ final class TitleMenu {
     private enum Page { MAIN, SETTINGS, HOW_TO_PLAY, CREDITS, EXIT_CONFIRM, LOADING }
     private static final int WIDTH = GamePanel.VIEW_W, HEIGHT = GamePanel.VIEW_H;
     static final double LOADING_SECONDS = 1.1;
-    private static final Color GOLD = new Color(0xFED183), CREAM = new Color(0xF6E7C9);
+    private static final Color GOLD=UiTheme.GOLD,CREAM=UiTheme.CREAM;
     private static final Font LABEL = new Font(Font.MONOSPACED, Font.BOLD, 11);
     private static final Font DETAIL = new Font(Font.MONOSPACED, Font.PLAIN, 10);
     private static final Rectangle INFO = new Rectangle(16, 60, 448, 230);
@@ -38,7 +38,6 @@ final class TitleMenu {
     };
 
     private final Artwork art;
-    private final TitleAudio audio = new TitleAudio();
     private final AudioSettings settings;
     private final AudioOptions options;
     private Page page = Page.MAIN;
@@ -65,8 +64,8 @@ final class TitleMenu {
         go(Page.MAIN, resumable ? 1 : 0);
     }
 
-    void startAudio() { settings.applyEffects(); audio.start(); }
-    void stopAudio() { options.close(); audio.close(); }
+    void startAudio() { settings.applyEffects(); }
+    void stopAudio() { options.close(); }
     boolean canContinue() { return canContinue; }
     AudioSettings settings() { return settings; }
     AudioOptions options() { return options; }
@@ -166,7 +165,7 @@ final class TitleMenu {
         };
     }
 
-    void playClick(){audio.click(settings.effects(), settings.masterGain());}
+    void playClick(){GameSfx.play("title_click",.55f);}
 
     private Action confirmExit(int choice) {
         if (choice == 1) return back();
@@ -189,21 +188,25 @@ final class TitleMenu {
     }
 
     void draw(Graphics2D g) {
+        draw(g,WIDTH);
+    }
+
+    void draw(Graphics2D g,int width) {
         g.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BILINEAR);
         g.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
+        int margin=(width-WIDTH)/2;
+        BufferedImage background=page==Page.LOADING?art.loading:
+                backgroundAnimation==null?art.village:backgroundAnimation.frameAt(backgroundTime,true);
+        TitleAnimation.drawBackground(g,background,width,HEIGHT);
+        g.translate(margin,0);
         if (page == Page.LOADING) {
             drawLoading(g);
             return;
         }
-        if (backgroundAnimation == null) {
-            g.drawImage(art.grove, 0, 0, WIDTH, HEIGHT, null);
-        } else {
-            TitleAnimation.drawBackground(g, backgroundAnimation.frameAt(backgroundTime, true), WIDTH, HEIGHT);
-        }
-        drawMain(g);
+        drawMain(g,margin);
         if (page == Page.MAIN) return;
-        g.setColor(new Color(3, 7, 13, 194));
-        g.fillRect(0, 0, WIDTH, HEIGHT);
+        g.setColor(UiTheme.shade(194));
+        UiTheme.coverViewport(g);
         switch (page) {
             case SETTINGS -> options.draw(g, false);
             case HOW_TO_PLAY -> drawControls(g);
@@ -217,9 +220,9 @@ final class TitleMenu {
         if (hovered == -2) focus(g, backBounds(), 2, 2);
     }
 
-    private void drawMain(Graphics2D g) {
-        g.setPaint(new GradientPaint(171, 0, new Color(4, 8, 16, 0), WIDTH, 0, new Color(4, 8, 16, 202)));
-        g.fillRect(171, 0, WIDTH - 171, HEIGHT);
+    private void drawMain(Graphics2D g,int margin) {
+        g.setPaint(new GradientPaint(171,0,UiTheme.shade(0),WIDTH,0,UiTheme.shade(202)));
+        g.fillRect(171, 0, WIDTH+margin-171, HEIGHT);
         g.drawImage(art.logo, 206, 6, 267, 139, null);
         for (int i = 0; i < BUTTONS.length; i++) {
             if (i == 1 && !canContinue) g.setComposite(AlphaComposite.SrcOver.derive(.45f));
@@ -252,9 +255,8 @@ final class TitleMenu {
     }
 
     private void drawLoading(Graphics2D g) {
-        g.drawImage(art.loading, 0, 0, WIDTH, HEIGHT, null);
-        g.setColor(new Color(2, 6, 16, 145));
-        g.fillRect(0, 0, WIDTH, HEIGHT);
+        g.setColor(UiTheme.shade(145));
+        UiTheme.coverViewport(g);
         g.drawImage(art.labels[(int) (animationTime * 3) % art.labels.length], 28, 89, 424, 35, null);
         g.drawImage(art.run[(int) (animationTime * 11) % art.run.length], 171, 130, 138, 138, null);
         g.drawImage(art.tips[loadingTip], 24, 289, 432, 41, null);
@@ -263,7 +265,7 @@ final class TitleMenu {
     private static void focus(Graphics2D g, Rectangle bounds, int insetX, int insetY) {
         int x = bounds.x + insetX, y = bounds.y + insetY;
         int w = bounds.width - 2 * insetX, h = bounds.height - 2 * insetY;
-        g.setColor(new Color(255, 177, 79, 35));
+        g.setColor(new Color(UiTheme.GOLD.getRed(),UiTheme.GOLD.getGreen(),UiTheme.GOLD.getBlue(),35));
         g.fillRoundRect(x, y, w, h, 6, 6);
         g.setColor(GOLD);
         g.drawRoundRect(x, y, w - 1, h - 1, 6, 6);
@@ -280,7 +282,7 @@ final class TitleMenu {
 
     private static void label(Graphics2D g, String text, int x, int y, Font font, Color color) {
         g.setFont(font);
-        g.setColor(new Color(0x15110D));
+        g.setColor(UiTheme.INK);
         g.drawString(text, x + 1, y + 1);
         g.setColor(color);
         g.drawString(text, x, y);
@@ -289,7 +291,7 @@ final class TitleMenu {
     /** Cache artwork for all menu instances at twice the logical UI resolution. */
     private static final class Artwork {
         private static Artwork shared;
-        final BufferedImage grove = read("grove.jpg", 960, 720, true);
+        final BufferedImage village = read("village.jpg", 960, 720, true);
         final BufferedImage loading = read("loading.jpg", 960, 720, true);
         final BufferedImage logo = read("logo.png", 534, 278, false);
         final BufferedImage howTo = read("howto_panel.png", 896, 460, false);

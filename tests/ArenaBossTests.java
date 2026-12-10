@@ -4,6 +4,7 @@
 import java.awt.AlphaComposite;
 import java.awt.Color;
 import java.awt.Graphics2D;
+import java.awt.Rectangle;
 import java.awt.event.KeyEvent;
 import java.awt.geom.AffineTransform;
 import java.awt.image.BufferedImage;
@@ -26,12 +27,11 @@ public final class ArenaBossTests {
     public static void main(String[] args)throws Exception{Assets.load();System.out.println("Arena boss checks passed: "+run());}
     // [BLOCK: REGRESSION SUITE] ArenaBossTests.run - Verify assets, encounter assignment, attacks, defenses, lifecycle and actual camera rendering.
     static int run()throws Exception{
-        checks=0;world=new World(7);assets();population();territories();spear();tank();mage();fighter();lifecycle();session();conversations();previews();Fx.clear();return checks;
+        checks=0;world=new World(7);assets();population();territories();spear();tank();mage();fighter();difficulty();lifecycle();session();dialogueLayout();conversations();previews();Fx.clear();return checks;
     }
-    // [BLOCK: CACHED AUTHORED ART] ArenaBossTests.assets - Check supplied character and effect sequences.
+    // [BLOCK: CACHED AUTHORED ART] ArenaBossTests.assets - Check the active body sheets and directional attacks.
     private static void assets(){
-        BossArt.Sheet[] characters={BossArt.Sheet.TANK,BossArt.Sheet.MAGE,BossArt.Sheet.FIGHTER,BossArt.Sheet.BURNING,BossArt.Sheet.KNIGHT};
-        for(BossArt.Sheet sheet:characters)for(BossArt.Anim animation:BossArt.Anim.values()){
+        for(BossArt.Sheet sheet:BossArt.Sheet.values())for(BossArt.Anim animation:BossArt.Anim.values()){
             BossArt.Sequence pose=BossArt.sequence(sheet,animation);
             for(int i=0;i<pose.length();i++){
                 BufferedImage frame=pose.frame(i);
@@ -39,10 +39,11 @@ public final class ArenaBossTests {
                 checkSprite(frame);
             }
         }
-        for(BossArt.Sequence effect:List.of(BossArt.QUAKE,BossArt.SPIKES,BossArt.SLASH)){
-            for(int i=0;i<effect.length();i++)checkSprite(effect.frame(i));
-        }
-        for(int i=0;i<4;i++)checkSprite(BossArt.boulderFrame(i));
+        for(BossArt.Sheet sheet:List.of(BossArt.Sheet.TANK,BossArt.Sheet.MAGE,BossArt.Sheet.FIGHTER))
+            for(Player.Dir direction:Player.Dir.values()){
+                checkSprite(BossArt.directionalFrame(sheet,BossArt.Anim.WALK,direction,1,8));
+                checkSprite(BossArt.skillFrame(sheet,direction,0,4));
+            }
     }
     private static void checkSprite(BufferedImage frame){
         check(frame.getWidth()==BossArt.WIDTH&&frame.getHeight()==BossArt.HEIGHT&&frame.getColorModel().hasAlpha(),"Boss canvas/alpha is invalid");
@@ -102,9 +103,8 @@ public final class ArenaBossTests {
                 dismissDialogue(panel);panel.update(DT);
                 check(quests.done(original.questId()),"The first defeat failed to complete the main objective");
                 if(index==2){
-                    check(get(panel,"mode")==GamePanel.Mode.VICTORY,"Victory disappeared with rematches enabled");
-                    tap(panel,KeyEvent.VK_ENTER);
-                    check(get(panel,"mode")==GamePanel.Mode.PLAYING&&quests.done("forest"),"Victory cannot continue into rematches");
+                    check(get(panel,"mode")==GamePanel.Mode.PLAYING&&!quests.done(QuestLog.ENDING),
+                            "The last fight skipped the report to the Elder");
                 }
                 int reward=player.inventory().count(Inventory.Item.HEALTH_POTION);
                 for(int tick=0;tick<85;tick++){Fx.clear();panel.update(DT);}
@@ -202,6 +202,29 @@ public final class ArenaBossTests {
         check(boss.burning()&&bodyHash(boss)!=normal,"Fighter did not switch to its burning sprite");
     }
 
+    private static void difficulty(){
+        ArenaBoss[] bosses={new TankBoss(TankPortal.ROOMS[0]),new MageBoss(TankPortal.ROOMS[1]),new FighterBoss(TankPortal.ROOMS[2])};
+        int health=0;
+        double pace=0;
+        for(ArenaBoss boss:bosses){
+            check(boss.maxHealth()>health,"Boss health is out of difficulty order");
+            health=boss.maxHealth();
+            Player player=near(boss,190);
+            double start=boss.x;
+            step(boss,player);
+            check(boss.x-start>0&&boss.x-start<boss.pursueSpeed()*DT*.65,"Boss pursuit jumps directly to top speed");
+            ticks(boss,player,11);
+            double travel=boss.x-start;
+            check(travel>pace&&!world.blocked(boss.feetBox()),"Boss pursuit is out of difficulty order");
+            pace=travel;
+        }
+        TankBoss tank=new TankBoss(TankPortal.ROOMS[0]);
+        Player corner=new Player(tank.x+299,tank.y+180);
+        check(!world.blocked(corner.feetBox()),"Bugta corner test is outside the floor");
+        until(tank,corner,b->b.state()==ArenaBoss.State.WINDUP,300);
+        check(!world.blocked(tank.feetBox()),"The faster pursuit crossed a hall wall");
+    }
+
     private static void lifecycle(){
         ArenaBoss[] bosses={new TankBoss(TankPortal.ROOMS[0]),new MageBoss(TankPortal.ROOMS[1]),new FighterBoss(TankPortal.ROOMS[2])};
         for(ArenaBoss boss:bosses){
@@ -289,11 +312,12 @@ public final class ArenaBossTests {
                 if(i==1){tap(panel,KeyEvent.VK_ENTER);check(dialogue.line().agyu(),"Agyu has no post-fight reply");}
                 dismissDialogue(panel);
                 panel.update(DT);
-                check(!dialogue.open()&&(i<2||get(panel,"mode")==GamePanel.Mode.VICTORY),"Defeat dialogue repeated or blocked victory");
+                check(!dialogue.open()&&get(panel,"mode")==GamePanel.Mode.PLAYING,"Defeat dialogue repeated or interrupted the journey");
             }
         }finally{out.dispose();}
         check(ImageIO.write(gallery,"png",new File("build/preview-boss-dialogue.png")),"Boss dialogue preview export failed");
-        tap(panel,KeyEvent.VK_R);
+        tap(panel,KeyEvent.VK_ESCAPE);tap(panel,KeyEvent.VK_DOWN);tap(panel,KeyEvent.VK_ENTER);
+        tap(panel,KeyEvent.VK_LEFT);tap(panel,KeyEvent.VK_ENTER);
         check(!dialogue.open(),"Restart retained a dialogue");
         player=(Player)get(panel,"player");
         ArenaBoss fresh=(ArenaBoss)enemies.stream().filter(TankBoss.class::isInstance).findFirst().orElseThrow();
@@ -311,10 +335,48 @@ public final class ArenaBossTests {
         BossDialogue dialogue=(BossDialogue)get(panel,"bossDialogue");
         if(dialogue.open())tap(panel,KeyEvent.VK_ESCAPE);
     }
+    private static void dialogueLayout(){
+        ArenaBoss[] bosses={new TankBoss(TankPortal.ROOMS[0]),new MageBoss(TankPortal.ROOMS[1]),new FighterBoss(TankPortal.ROOMS[2])};
+        Rectangle view=new Rectangle(0,0,GamePanel.VIEW_W,GamePanel.VIEW_H);
+        Rectangle text=BossDialogueScreen.TEXT,portrait=BossDialogueScreen.PORTRAIT;
+        check(view.contains(text)&&view.contains(portrait)&&!text.intersects(portrait),"Conversation content overlaps or leaves the viewport");
+        check(3*DialogueText.LINE_HEIGHT<=text.height,"Conversation pages exceed the readable area");
+        var frame=new BufferedImage(GamePanel.VIEW_W,GamePanel.VIEW_H,BufferedImage.TYPE_INT_ARGB);
+        Graphics2D g=frame.createGraphics();
+        try{
+            g.setFont(DialogueText.BODY);
+            var font=g.getFontMetrics();
+            var portraitHashes=new java.util.HashSet<Long>();
+            for(ArenaBoss boss:bosses)for(BossDialogue.Moment moment:BossDialogue.Moment.values()){
+                BossDialogue dialogue=new BossDialogue();
+                dialogue.queue(boss,moment);
+                BufferedImage bust=BossDialogueScreen.portrait(dialogue.current(),false);
+                if(moment==BossDialogue.Moment.BEFORE)portraitHashes.add(hash(bust));
+                check(bust==BossDialogueScreen.portrait(dialogue.current(),false),"Boss portrait is rebuilt on each draw");
+                int opaque=0;
+                for(int y=0;y<bust.getHeight()/2;y++)for(int x=bust.getWidth()/3;x<2*bust.getWidth()/3;x++)
+                    if((bust.getRGB(x,y)>>>24)>128)opaque++;
+                check(opaque>bust.getWidth(),"Boss portrait does not show the head region");
+                while(dialogue.open()){
+                    var rows=dialogue.line().rows();
+                    check(!rows.isEmpty()&&rows.size()<=DialogueText.MAX_ROWS,"Boss dialogue exceeds its page");
+                    check(rows.stream().noneMatch(row->font.stringWidth(row)>text.width),"Boss dialogue exceeds its column");
+                    BossDialogueScreen.draw(g,dialogue);
+                    dialogue.advance();
+                }
+            }
+            check(portraitHashes.size()==bosses.length,"Bosses share a single portrait");
+            String longWord="uninterrupted".repeat(14);
+            var pages=DialogueText.pages(longWord,text.width,DialogueText.MAX_ROWS);
+            var rows=pages.stream().flatMap(List::stream).toList();
+            check(pages.size()>1&&String.join("",rows).equals(longWord)
+                    &&rows.stream().allMatch(row->font.stringWidth(row)<=text.width),"Long dialogue text was truncated");
+        }finally{g.dispose();}
+    }
     // [BLOCK: ACTUAL CAMERA EVIDENCE] ArenaBossTests.previews - Render all three boss encounters through the real game camera and HUD.
     @SuppressWarnings("unchecked")
     private static void previews()throws Exception{
-        BufferedImage gallery=new BufferedImage(1440,390,BufferedImage.TYPE_INT_RGB);Graphics2D out=gallery.createGraphics();
+        BufferedImage gallery=new BufferedImage(1440,750,BufferedImage.TYPE_INT_RGB);Graphics2D out=gallery.createGraphics();
         try{
             out.setColor(new Color(0x23382A));out.fillRect(0,0,gallery.getWidth(),gallery.getHeight());
             for(int id=1;id<=3;id++){
@@ -330,6 +392,14 @@ public final class ArenaBossTests {
                 BufferedImage frame=new BufferedImage(GamePanel.W,GamePanel.H,BufferedImage.TYPE_INT_RGB);Graphics2D g=frame.createGraphics();try{panel.paint(g);}finally{g.dispose();}
                 check(ImageIO.write(frame,"png",new File("build/preview-boss-"+boss.questId()+".png")),"Boss camera export failed");
                 out.setColor(new Color(0xF1C979));out.drawString(id+" / "+boss.bossName(),(id-1)*480+10,18);out.drawImage(frame,(id-1)*480,30,480,360,null);
+                player.invincible=1000;
+                if(id==3)boss.damage((int)(boss.maxHealth()*.42),boss.x-35,boss.y);
+                for(int i=0;i<180&&(boss.state()!=ArenaBoss.State.STRIKE||boss.phaseTime()<.30);i++){
+                    Fx.clear();panel.update(DT);
+                }
+                check(boss.state()==ArenaBoss.State.STRIKE&&boss.hazardCount()>0,"Preview never reaches an active effect");
+                g=frame.createGraphics();try{panel.paint(g);}finally{g.dispose();}
+                out.drawImage(frame,(id-1)*480,390,480,360,null);
             }
         }finally{out.dispose();}
         check(ImageIO.write(gallery,"png",new File("build/preview-boss-encounters.png")),"Boss encounter gallery export failed");

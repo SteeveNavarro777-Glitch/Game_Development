@@ -22,9 +22,12 @@ public class Assets {
     public static BufferedImage front;
 
     public static BufferedImage[] grass = new BufferedImage[8];
+    private static boolean loaded;
 
     // [BLOCK: ASSET STARTUP] Assets.load - Load current animation frames, combat bodies, shield poses and village images.
-    public static void load() throws IOException {
+    public static synchronized void load() throws IOException {
+        if(loaded)return;
+        ImageIO.setUseCache(false);
         // Direction indices match Player.Dir: DOWN, UP, LEFT, RIGHT.
         idle = directional(frames("idle", 8), frames("front", 8), frames("back", 8));
         walk = directional(frames("walk", 8), idle[0], idle[1]);
@@ -53,6 +56,7 @@ public class Assets {
         PotionArt.load();
         HeldItemArt.load();
         front=HeldItemArt.ghost(Inventory.Item.SPEAR,Player.Dir.DOWN,0);
+        loaded=true;
     }
 
     // [BLOCK: FUNCTION] Assets.frames - Handle frames for Assets.

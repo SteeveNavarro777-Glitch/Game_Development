@@ -22,19 +22,24 @@ public final class GamePanel extends JPanel implements Runnable {
     static final int HUD_VITAL_X=66,HUD_VITAL_WIDTH=112;
     enum Mode { TITLE, PLAYING, PAUSED, DEFEAT, VICTORY }
     private record GameEvent(Enemy enemy) {}
-    private static final Color INK=new Color(0x171D25),GOLD=new Color(0xF1C979),
-            CREAM=new Color(0xF8EBD3),MUTED=new Color(0xB8C9BB);
+    private static final Color INK=UiTheme.INK,GOLD=UiTheme.GOLD,CREAM=UiTheme.CREAM,MUTED=UiTheme.MUTED;
     private static final Font SMALL=new Font("Monospaced",Font.PLAIN,10),
             BOLD=new Font("Monospaced",Font.BOLD,11),TITLE=new Font("Serif",Font.BOLD,34);
+    private static final Font TASK_LABEL=new Font(Font.MONOSPACED,Font.PLAIN,8),
+            TASK_TEXT=new Font(Font.MONOSPACED,Font.BOLD,9);
+    private static final Comparator<Drawable> BY_DEPTH=Comparator.comparingDouble(Drawable::sortY);
     private final Object lock=new Object();
     final KeyHandler keys=new KeyHandler();
-    private final BufferedImage buffer=new BufferedImage(VIEW_W,VIEW_H,BufferedImage.TYPE_INT_RGB);
-    private final WorldLighting lighting=new WorldLighting(VIEW_W,VIEW_H);
+    private BufferedImage buffer=new BufferedImage(VIEW_W,VIEW_H,BufferedImage.TYPE_INT_RGB);
+    private WorldLighting lighting=new WorldLighting(VIEW_W,VIEW_H);
+    private long displayChangedAt;
     // [SECTION: OOP - POLYMORPHISM / DSA - ARRAY LIST] One list renders every Drawable subtype.
     private final List<Drawable> drawList=new ArrayList<>(128);
+    private final List<Enemy> visibleEnemies=new ArrayList<>();
     // [SECTION: OOP - POLYMORPHISM] Forest wildlife and the three villains share the Enemy abstraction.
     private final List<Enemy> enemies=new ArrayList<>();
     private final List<Npc> npcs=new ArrayList<>();
+    private Npc elder;
     private VillageWatch villageWatch;
     // [SECTION: DSA - ARRAY LIST] Active coin bundles are updated and depth-sorted with actors.
     private final List<CoinDrop> coinDrops=new ArrayList<>();
@@ -45,6 +50,9 @@ public final class GamePanel extends JPanel implements Runnable {
     private ForestEncounters forestEncounters;
     private Player player;
     private QuestLog quests;
+    private MainStory story;
+    private double taskNotice;
+    private boolean readingStone,storyClick;
     private SideQuests sideQuests;
     private Mode mode=Mode.TITLE;
     private final GameMusic music;
@@ -55,12 +63,17 @@ public final class GamePanel extends JPanel implements Runnable {
     private int flowC=-1,flowR=-1,flowBuilds,pathBuilds,kills,ordinaryKills;
     private long flowVersion=-1;
     private List<Point> path=List.of();
+    private record RouteQuery(int col,int row,Point goal){}
+    private RouteQuery lastRoute;
     private boolean mapOpen,journalOpen,inventoryOpen,hint,debug;
+    private boolean mapClick,resting;
+    private double mapZoom,restFade;
     private final InventoryScreen inventoryScreen=new InventoryScreen();
     private final SmithShop smithShop=new SmithShop();
     private final VillageDialogue dialogue=new VillageDialogue();
     private final BossDialogue bossDialogue=new BossDialogue();
     private final PauseMenu pauseMenu=new PauseMenu();
+    private final DefeatScreen defeatScreen=new DefeatScreen();
     private final PortalTransition portalTransition=new PortalTransition();
     private BossDialogueScreen.Action bossDialogueClick;
     private final TitleMenu titleMenu;
@@ -74,11 +87,13 @@ public final class GamePanel extends JPanel implements Runnable {
     private final ArrayDeque<Point> dialogueClicks=new ArrayDeque<>();
     private final ArrayDeque<Point> titleClicks=new ArrayDeque<>();
     private final ArrayDeque<Point> pauseClicks=new ArrayDeque<>();
+    private final ArrayDeque<Point> defeatClicks=new ArrayDeque<>();
     private TitleMenu.Action pendingTitleAction=TitleMenu.Action.NONE;
     private double titleLoading;
     private boolean closingTitle;
     private int hotbarDrag=-1;
     private volatile boolean running;
+    private volatile long paintInterval=1_000_000_000L/FPS;
     private Thread thread;
     private double updateMs,renderMs;
     private long frameWindow=System.nanoTime();
@@ -120,6 +135,14 @@ public final class GamePanel extends JPanel implements Runnable {
                         if(event.getButton()==java.awt.event.MouseEvent.BUTTON1&&pauseClicks.size()<16)pauseClicks.addLast(pointer(event));
                         return;
                     }
+                    if(mode==Mode.DEFEAT){
+                        if(event.getButton()==java.awt.event.MouseEvent.BUTTON1&&defeatClicks.size()<4)defeatClicks.addLast(pointer(event));
+                        return;
+                    }
+                    if(mode==Mode.VICTORY||readingStone){
+                        if(event.getButton()==java.awt.event.MouseEvent.BUTTON1&&StoryScreen.accepts(pointer(event)))storyClick=true;
+                        return;
+                    }
                     if(bossDialogue.open()){
                         Point p=pointer(event);
                         if(mode==Mode.PLAYING&&event.getButton()==java.awt.event.MouseEvent.BUTTON1)
@@ -139,6 +162,14 @@ public final class GamePanel extends JPanel implements Runnable {
                         if(mode==Mode.PLAYING&&event.getButton()==java.awt.event.MouseEvent.BUTTON1&&inventoryClicks.size()<32)inventoryClicks.addLast(pointer(event));
                         return;
                     }
+                    if(mode!=Mode.PLAYING||portalTransition.active()||world.home.crossing()||resting)return;
+                    Point mapPointer=pointer(event);
+                    if(mapOpen||(!journalOpen&&overMinimap(event))){
+                        if(event.getButton()==java.awt.event.MouseEvent.BUTTON1
+                                &&(!mapOpen||MapScreen.CLOSE.contains(mapPointer)))mapClick=true;
+                        return;
+                    }
+                    if(mapZoom>0||journalOpen)return;
                     int slot=pointerSlot(event);
                     if(event.getButton()==java.awt.event.MouseEvent.BUTTON1&&mode==Mode.PLAYING&&!mapOpen&&!journalOpen&&slot>=0){hotbarDrag=slot;hotbarDragSound=false;keys.selectSlot(slot);}
                     else keys.mousePressed(event);
@@ -161,6 +192,7 @@ public final class GamePanel extends JPanel implements Runnable {
                 synchronized(lock){
                     if(mode==Mode.TITLE)titleMenu.hover(-1,-1);
                     if(mode==Mode.PAUSED)pauseMenu.hover(-1,-1,titleMenu);
+                    if(mode==Mode.DEFEAT)defeatScreen.hover(-1,-1);
                     if(smithShop.isOpen())smithShop.hover(new Point(-1,-1));
                     setCursor(Cursor.getDefaultCursor());
                 }
@@ -181,11 +213,16 @@ public final class GamePanel extends JPanel implements Runnable {
                     Point p=pointer(event);
                     int cursor=mode==Mode.TITLE?titleMenu.hover(p.x,p.y):Cursor.DEFAULT_CURSOR;
                     if(mode==Mode.PAUSED&&pauseMenu.hover(p.x,p.y,titleMenu))cursor=Cursor.HAND_CURSOR;
+                    if(mode==Mode.DEFEAT&&defeatScreen.hover(p.x,p.y))cursor=Cursor.HAND_CURSOR;
+                    if((mode==Mode.VICTORY||readingStone)&&StoryScreen.accepts(p))cursor=Cursor.HAND_CURSOR;
                     if(mode==Mode.PLAYING&&smithShop.isOpen()&&smithShop.hover(p))cursor=Cursor.HAND_CURSOR;
                     if(mode==Mode.PLAYING&&dialogue.open()&&DialogueScreen.choiceAt(dialogue,p.x,p.y)!=null)
                         cursor=Cursor.HAND_CURSOR;
                     if(mode==Mode.PLAYING&&bossDialogue.open()&&BossDialogueScreen.actionAt(p.x,p.y)!=null)
                         cursor=Cursor.HAND_CURSOR;
+                    if(mode==Mode.PLAYING&&!readingStone&&!dialogue.open()&&!bossDialogue.open()&&!smithShop.isOpen()&&!inventoryOpen
+                            &&!journalOpen&&!portalTransition.active()&&!world.home.crossing()&&!resting
+                            &&(mapOpen?MapScreen.CLOSE.contains(p):overMinimap(event)))cursor=Cursor.HAND_CURSOR;
                     if(getCursor().getType()!=cursor)setCursor(Cursor.getPredefinedCursor(cursor));
                 }
             }
@@ -198,7 +235,7 @@ public final class GamePanel extends JPanel implements Runnable {
                 synchronized(lock){
                     titleMenu.options().endDrag();
                     hotbarDrag=-1;dialogueClicks.clear();bossDialogueClick=null;
-                    if(mode==Mode.PLAYING)enterPause();
+                    if(mode==Mode.PLAYING&&System.nanoTime()-displayChangedAt>250_000_000L)enterPause();
                 }
             }
         });
@@ -207,16 +244,38 @@ public final class GamePanel extends JPanel implements Runnable {
         catch(IOException|SecurityException error){titleMenu.saveNotice("Saved journey could not be read");}
         titleMenu.open(savedJourney!=null);
     }
-    // [BLOCK: POINTER COORDINATES] GamePanel.pointer - Scale inventory clicks with the same viewport transform used for rendering.
-    private java.awt.Rectangle viewport(){double scale=Math.min(getWidth()/(double)VIEW_W,getHeight()/(double)VIEW_H);int w=(int)(VIEW_W*scale),h=(int)(VIEW_H*scale);return new java.awt.Rectangle((getWidth()-w)/2,(getHeight()-h)/2,w,h);}
+    // Full-width world at the original vertical scale, with the modal UI centered.
+    record Viewport(int width,int height,int top,int sceneWidth) {
+        int margin(){return (sceneWidth-VIEW_W)/2;}
+        int x(int pixel){return (int)Math.floor(pixel*(double)sceneWidth/width);}
+        Point point(int px,int py,int offset){
+            if(width<=0||height<=0||px<0||px>=width||py<top||py>=top+height)return new Point(-1,-1);
+            return new Point(x(px)-offset,(py-top)*VIEW_H/height);
+        }
+    }
+    static Viewport viewport(int width,int height){
+        int viewportHeight=Math.min(height,(int)Math.round(width*(double)VIEW_H/VIEW_W));
+        int sceneWidth=viewportHeight==0?VIEW_W:Math.max(VIEW_W,2*(int)Math.round(width*(double)VIEW_H/viewportHeight/2));
+        return new Viewport(width,viewportHeight,(height-viewportHeight)/2,sceneWidth);
+    }
+    private Viewport viewport(){return viewport(getWidth(),getHeight());}
+    void displayRefreshRate(int refreshRate){
+        paintInterval=1_000_000_000L/Math.max(FPS,Math.min(refreshRate,144));
+    }
+    void changingDisplay(){displayChangedAt=System.nanoTime();}
     private boolean audioOptionsOpen(){
         return mode==Mode.TITLE&&titleMenu.settingsOpen()||mode==Mode.PAUSED&&pauseMenu.optionsOpen();
     }
     private int optionsPointerX(java.awt.event.MouseEvent event){
-        java.awt.Rectangle v=viewport();
-        return v.width<=0?0:(event.getX()-v.x)*VIEW_W/v.width;
+        Viewport v=viewport();
+        return v.width()==0?0:v.x(event.getX())-v.margin();
     }
-    private Point pointer(java.awt.event.MouseEvent event){java.awt.Rectangle v=viewport();if(!v.contains(event.getPoint())||v.width==0||v.height==0)return new Point(-1,-1);return new Point((event.getX()-v.x)*VIEW_W/v.width,(event.getY()-v.y)*VIEW_H/v.height);}
+    private Point pointer(java.awt.event.MouseEvent event){
+        Viewport v=viewport();return v.point(event.getX(),event.getY(),v.margin());
+    }
+    private boolean overMinimap(java.awt.event.MouseEvent event){
+        Viewport v=viewport();return MapScreen.MINI_FRAME.contains(v.point(event.getX(),event.getY(),2*v.margin()));
+    }
     private int pointerSlot(java.awt.event.MouseEvent event){Point p=pointer(event);return p.x<0?-1:HotbarHud.slotAt(p.x,p.y,VIEW_W,VIEW_H);}
     // [BLOCK: SESSION: RESTART] GamePanel.reset - Create a fresh world, actors, inventory, quests and timing state.
     void reset(){
@@ -226,18 +285,21 @@ public final class GamePanel extends JPanel implements Runnable {
     private void reset(long seed){
         synchronized(lock){
             portalTransition.clear();Fx.clear();keys.clear();hotbarDrag=-1;inventoryClicks.clear();shopClicks.clear();titleClicks.clear();smithShop.close();
-            pauseClicks.clear();liveContinue=false;forestSeed=seed;
+            pauseClicks.clear();defeatClicks.clear();liveContinue=false;forestSeed=seed;
             dialogue.close();dialogueClicks.clear();bossDialogue.reset();bossDialogueClick=null;
             pendingTitleAction=TitleMenu.Action.NONE;titleLoading=0;closingTitle=false;
             world=new World(7);villageMap=new VillageMap(world);player=new Player(World.SPAWN_X,World.SPAWN_Y);
             quests=new QuestLog();sideQuests=new SideQuests(quests);
-            enemies.clear();coinDrops.clear();events.clear();drawList.clear();
+            story=MainStory.current(quests);taskNotice=3.5;readingStone=storyClick=false;
+            enemies.clear();coinDrops.clear();events.clear();drawList.clear();visibleEnemies.clear();
             npcs.clear();npcs.addAll(NpcPopulation.create(world));
+            elder=npcs.stream().filter(npc->npc.id().equals(MainStory.ELDER_ID)).findFirst().orElseThrow();
             villageWatch=new VillageWatch(world,npcs,forestSeed);
             forestEncounters=new ForestEncounters(world,forestSeed);forestEncounters.populate(enemies);
             time=flowTimer=pathTimer=0;alpha=0;
             flow=null;flowVersion=-1;flowC=flowR=-1;flowBuilds=pathBuilds=kills=ordinaryKills=0;
-            path=List.of();mapOpen=journalOpen=inventoryOpen=hint=debug=false;
+            path=List.of();lastRoute=null;mapOpen=journalOpen=inventoryOpen=hint=debug=false;
+            mapZoom=restFade=0;mapClick=resting=false;
             camX=prevCamX=targetX();camY=prevCamY=targetY();
             mode=Mode.TITLE;
         }
@@ -263,6 +325,7 @@ public final class GamePanel extends JPanel implements Runnable {
         for(int i=0;i<gates.size();i++)if((saved.gates()&(1<<i))!=0)world.toggleGate(gates.get(i));
         player.restore(saved.hero(),world);
         quests.restore(saved.quests(),saved.journal());
+        story=MainStory.current(quests);
         for(SideQuests.Task task:SideQuests.TASKS)sideQuests.restore(task,saved.sideQuests()[task.ordinal()]);
         bossDialogue.restore(saved.spoken());kills=saved.kills();ordinaryKills=saved.ordinaryKills();
         List<TerritoryEncounter> territories=forestEncounters.territories();
@@ -292,7 +355,6 @@ public final class GamePanel extends JPanel implements Runnable {
             titleMenu.stopAudio();
             music.close();
             GameSfx.stop();
-            ForestAudio.stop();
         }
     }
     // [BLOCK: TIMING: FIXED STEP] GamePanel.run - Advance simulation at 60 Hz and interpolate rendering.
@@ -310,7 +372,7 @@ public final class GamePanel extends JPanel implements Runnable {
             }
             synchronized(lock){alpha=accumulator/step;}
             long tick=System.nanoTime();
-            if(tick>=nextPaint){repaint();nextPaint=tick+1_000_000_000L/120;}
+            if(tick>=nextPaint){repaint();nextPaint=tick+paintInterval;}
             long untilUpdate=(long)((step-accumulator)*1e9);
             LockSupport.parkNanos(Math.max(100_000L,Math.min(untilUpdate,nextPaint-System.nanoTime())));
             if(Thread.interrupted()&&!running)break;
@@ -318,11 +380,13 @@ public final class GamePanel extends JPanel implements Runnable {
     }
     // [BLOCK: FUNCTION] GamePanel.targetX - Handle target x for GamePanel.
     private double targetX(){
+        if(AgyuHome.contains(player.x,player.y))return AgyuHome.LEFT;
         int room=TankPortal.roomIndex(player.x,player.y);
         return room>=0?TankPortal.cameraX(room,player.x,VIEW_W):Math.max(0,Math.min(player.x-VIEW_W/2.0,world.cols*World.T-VIEW_W));
     }
     // [BLOCK: FUNCTION] GamePanel.targetY - Handle target y for GamePanel.
     private double targetY(){
+        if(AgyuHome.contains(player.x,player.y))return AgyuHome.TOP;
         int room=TankPortal.roomIndex(player.x,player.y);
         return room>=0?TankPortal.cameraY(room,player.y,VIEW_H):
                 Math.max(-64,Math.min(player.y-20-VIEW_H/2.0-world.mountain.lookAhead(player.x,player.y),world.rows*World.T-VIEW_H));
@@ -337,11 +401,17 @@ public final class GamePanel extends JPanel implements Runnable {
     void update(double dt){
         GameSfx.listener(player.x,player.y);
         updateWorld(dt);
+        MainStory next=MainStory.current(quests);
+        if(next!=story){
+            story=next;taskNotice=3.5;pathTimer=0;
+        }else if(mode==Mode.PLAYING&&!readingStone&&!mapOpen&&!journalOpen&&!dialogue.open()&&!bossDialogue.open()){
+            taskNotice=Math.max(0,taskNotice-dt);
+        }
         int room=mode==Mode.TITLE?-1:TankPortal.roomIndex(player.x,player.y);
         music.select(sceneMusic(room));
-        boolean worldAudible=mode==Mode.PLAYING&&!portalTransition.active()&&!mapOpen&&!journalOpen
-                &&!inventoryOpen&&!dialogue.open()&&!bossDialogue.open()&&!smithShop.isOpen();
-        ForestAudio.updateWalking(player,enemies,worldAudible&&room<0);
+        boolean worldAudible=mode==Mode.PLAYING&&!AgyuHome.contains(player.x,player.y)&&!world.home.crossing()
+                &&!portalTransition.active()&&!mapOpen&&!journalOpen
+                &&!readingStone&&!inventoryOpen&&!dialogue.open()&&!bossDialogue.open()&&!smithShop.isOpen();
         if(GameSfx.active()){
             double portalDistance=Double.POSITIVE_INFINITY;
             if(worldAudible&&room<0){
@@ -350,7 +420,7 @@ public final class GamePanel extends JPanel implements Runnable {
             }else if(worldAudible&&forestEncounters.territories().get(room).defeated()){
                 portalDistance=Math.hypot(player.x-TankPortal.ROOMS[room].x(),player.y-TankPortal.exitY(room));
             }
-            soundscape.update(dt,world,player,villageWatch.guards(),room,portalDistance,worldAudible);
+            soundscape.update(dt,world,player,villageWatch.guards(),enemies,room,portalDistance,worldAudible);
         }
     }
     private GameMusic.Track sceneMusic(int room){
@@ -372,18 +442,26 @@ public final class GamePanel extends JPanel implements Runnable {
         if(input.pressed(KeyHandler.DEBUG))debug=!debug;
         if(mode==Mode.TITLE){updateTitle(input,dt);return;}
         if(mode==Mode.PAUSED){updatePause(input);return;}
+        if(mode==Mode.DEFEAT){updateDefeat(input,dt);return;}
         if(mode==Mode.PLAYING&&bossDialogue.open()){
             updateBossDialogue(input,dt);return;
         }
-        if(mode==Mode.DEFEAT||mode==Mode.VICTORY){
+        if(mode==Mode.VICTORY){
             if(input.pressed(KeyHandler.RESTART)){reset();mode=Mode.PLAYING;}
-            else if(mode==Mode.VICTORY&&input.pressed(KeyHandler.START)){
-                mode=Mode.PLAYING;keys.clearOverlayActions();freezeInterpolation();
-            }
-            else {
-                // Finish an interrupted jump under the defeat overlay and settle interpolation.
-                player.savePrev();
-                if(mode==Mode.DEFEAT&&player.airborne())player.update(dt,input,world,enemies);
+            else if(input.pressed(KeyHandler.START)||storyClick){
+                storyClick=false;mode=Mode.PLAYING;keys.clearOverlayActions();freezeInterpolation();
+            }else player.savePrev();
+            return;
+        }
+        if(readingStone){
+            boolean confirm=storyClick||input.pressed(KeyHandler.INTERACT|KeyHandler.START);
+            if(input.pressed(KeyHandler.PAUSE)||confirm){
+                readingStone=storyClick=false;
+                if(confirm&&quests.finish(QuestLog.STONE)){
+                    quests.record("Seek the wardens of the spring, river and pass.");
+                    GameSfx.play("quest_complete");
+                }
+                keys.clearOverlayActions();freezeInterpolation();
             }
             return;
         }
@@ -395,6 +473,7 @@ public final class GamePanel extends JPanel implements Runnable {
             updateShop(input);freezeInterpolation();return;
         }
         if(mode==Mode.PLAYING&&inventoryOpen&&input.pressed(KeyHandler.PAUSE)){closeInventory();freezeInterpolation();return;}
+        if(mapOpen&&input.pressed(KeyHandler.PAUSE)){toggleMap();return;}
         if(input.pressed(KeyHandler.PAUSE)){enterPause();return;}
         if(mode!=Mode.PLAYING)return;
         if(portalTransition.active()){
@@ -402,24 +481,33 @@ public final class GamePanel extends JPanel implements Runnable {
             if(arrival!=null){
                 player.arriveThroughPortal(arrival);
                 GameSfx.play("portal_arrival");
-                Fx.clear();
-                camX=prevCamX=targetX();camY=prevCamY=targetY();
-                flow=null;flowTimer=pathTimer=0;path=List.of();
+                repositionCamera();
             }
             if(!portalTransition.active())keys.clearOverlayActions();
             return;
         }
+        if(world.home.crossing()){
+            if(world.home.advanceDoor(dt,player))repositionCamera();
+            if(!world.home.crossing())keys.clearOverlayActions();
+            return;
+        }
+        if(resting){updateRest(dt);return;}
+        restFade=Math.max(0,restFade-dt*3);
         if(input.pressed(KeyHandler.INVENTORY)){
             if(inventoryOpen)closeInventory();
-            else {GameSfx.play("inventory_open");inventoryOpen=true;mapOpen=journalOpen=false;inventoryScreen.open(player);inventoryClicks.clear();keys.clearOverlayActions();hotbarDrag=-1;}
+            else {GameSfx.play("inventory_open");inventoryOpen=true;mapOpen=journalOpen=mapClick=false;mapZoom=0;inventoryScreen.open(player);inventoryClicks.clear();keys.clearOverlayActions();hotbarDrag=-1;}
             freezeInterpolation();return;
         }
-        if(input.pressed(KeyHandler.MAP)){mapOpen=!mapOpen;journalOpen=false;closeInventory();GameSfx.play(mapOpen?"map_open":"map_close");}
-        if(input.pressed(KeyHandler.JOURNAL)){journalOpen=!journalOpen;mapOpen=false;closeInventory();GameSfx.play(journalOpen?"journal_open":"journal_close");}
+        if(input.pressed(KeyHandler.MAP)||mapClick)toggleMap();
+        if(input.pressed(KeyHandler.JOURNAL)){journalOpen=!journalOpen;mapOpen=false;mapZoom=0;closeInventory();GameSfx.play(journalOpen?"journal_open":"journal_close");}
+        mapZoom=Math.max(0,Math.min(1,mapZoom+(mapOpen?1:-1)*dt/.26));
         if(inventoryOpen){updateInventory(input);freezeInterpolation();return;}
-        if(input.pressed(KeyHandler.HINT)){hint=!hint;pathTimer=0;GameSfx.play("route_toggle");}
+        if(input.pressed(KeyHandler.HINT)){
+            hint=!hint;pathTimer=0;GameSfx.play("route_toggle");
+            if(mapOpen&&hint)updateNavigation(0);
+        }
         // Reading the map or journal pauses the world, including combat timers.
-        if(mapOpen||journalOpen){freezeInterpolation();return;}
+        if(mapOpen||journalOpen){if(journalOpen)freezeInterpolation();return;}
         player.savePrev();for(Enemy enemy:enemies)enemy.savePrev();for(Npc npc:npcs)npc.savePrev();for(CoinDrop coin:coinDrops)coin.savePrev();
         villageWatch.savePrev();
         prevCamX=camX;prevCamY=camY;
@@ -429,7 +517,7 @@ public final class GamePanel extends JPanel implements Runnable {
         }
         time+=dt;world.updateAmbient(dt);
         for(Enemy enemy:enemies)enemy.refreshNightPower(world);
-        player.update(dt,input,world,enemies);
+        player.update(dt,input,world,AgyuHome.contains(player.x,player.y)?List.of():enemies);
         TankPortal.Passage passage=TankPortal.passageAt(player,world,forestEncounters.territories());
         if(passage!=null){
             portalTransition.begin(passage);
@@ -472,18 +560,92 @@ public final class GamePanel extends JPanel implements Runnable {
         for(CoinDrop coin:coinDrops)coin.update(dt,player);
         coinDrops.removeIf(CoinDrop::collected);
         forestEncounters.update(dt,player,enemies);
-        if(!player.alive()){mode=Mode.DEFEAT;GameSfx.play("defeat_screen");freezeInterpolation();}
-        else if(!player.airborne()&&!player.dashing()&&quests.finish("forest")){mode=Mode.VICTORY;GameSfx.play("victory_screen");freezeInterpolation();}
+        if(!player.alive())enterDefeat();
         else if(input.pressed(KeyHandler.INTERACT)&&!player.airborne()&&!player.dashing())interact();
         Fx.update(dt);
         double follow=1-Math.exp(-6*dt);
         camX+=(targetX()-camX)*follow;camY+=(targetY()-camY)*follow;
     }
 
+    private void enterDefeat(){
+        mode=Mode.DEFEAT;
+        defeatScreen.open(savedJourney!=null);
+        defeatClicks.clear();
+        hotbarDrag=-1;
+        keys.clearOverlayActions();
+        GameSfx.play("defeat_screen");
+        freezeInterpolation();
+    }
+
+    private void updateDefeat(KeyHandler.Input input,double dt){
+        DefeatScreen.Action action=defeatScreen.update(input,dt);
+        while(action==DefeatScreen.Action.NONE&&!defeatClicks.isEmpty()){
+            Point click=defeatClicks.removeFirst();
+            action=defeatScreen.click(click.x,click.y);
+        }
+        if(action==DefeatScreen.Action.NONE){
+            // Settle an interrupted jump while the rest of the scene stays frozen.
+            player.savePrev();
+            if(player.airborne())player.update(dt,input,world,enemies);
+            return;
+        }
+        titleMenu.playClick();
+        defeatClicks.clear();
+        keys.clearOverlayActions();
+        if(action==DefeatScreen.Action.RESTART){
+            reset();
+            mode=Mode.PLAYING;
+        }else{
+            liveContinue=false;
+            titleClicks.clear();
+            titleMenu.open(savedJourney!=null);
+            mode=Mode.TITLE;
+            if(action==DefeatScreen.Action.LOAD_SAVE)beginTitleLoad(TitleMenu.Action.CONTINUE);
+        }
+        EventQueue.invokeLater(()->setCursor(Cursor.getDefaultCursor()));
+    }
+
+    private void toggleMap(){
+        mapClick=false;
+        mapOpen=!mapOpen;
+        journalOpen=false;
+        closeInventory();
+        GameSfx.play(mapOpen?"map_open":"map_close");
+        freezeInterpolation();
+        EventQueue.invokeLater(()->setCursor(Cursor.getDefaultCursor()));
+    }
+
+    private void repositionCamera(){
+        Fx.clear();
+        camX=prevCamX=targetX();camY=prevCamY=targetY();
+        flow=null;flowTimer=pathTimer=0;path=List.of();lastRoute=null;
+    }
+
+    private void updateRest(double dt){
+        if(restFade<1){restFade=Math.min(1,restFade+dt*3);return;}
+        // Keep the patrol and raid simulation running in short steps while Agyu is safely asleep.
+        for(int i=0;i<15&&world.dayNight.night();i++){
+            double step=Math.min(.125,DayNightCycle.PHASE_SECONDS-world.dayNight.phaseSeconds());
+            for(Npc npc:npcs)npc.update(step,world);
+            villageWatch.update(step,world,player,enemies);
+            for(Enemy enemy:enemies)if(enemy instanceof VillageRaider)enemy.update(step,player,world,null);
+            enemies.removeIf(enemy->enemy instanceof VillageRaider&&enemy.removable());
+            Fx.update(step);
+            world.dayNight.update(step);
+        }
+        if(!world.dayNight.night()){
+            resting=false;
+            player.restAtHome();
+            GameSfx.play("restore_health");
+            keys.clearOverlayActions();
+            freezeInterpolation();
+        }
+    }
+
     private void enterPause(){
         GameSfx.clearWorld();
         GameSfx.play("pause");
-        pauseMenu.open();pauseClicks.clear();hotbarDrag=-1;
+        pauseMenu.open();pauseClicks.clear();hotbarDrag=-1;mapClick=false;
         keys.clearOverlayActions();mode=Mode.PAUSED;freezeInterpolation();
     }
 
@@ -504,7 +666,7 @@ public final class GamePanel extends JPanel implements Runnable {
                 catch(IOException|SecurityException error){pauseMenu.saveFailed();GameSfx.play("save_failure");return;}
                 if(saveFile!=null)GameSfx.play("save_success");
                 savedJourney=snapshot;liveContinue=true;
-                closeInventory();closeShop();closeDialogue();mapOpen=journalOpen=false;titleClicks.clear();
+                closeInventory();closeShop();closeDialogue();mapOpen=journalOpen=false;mapZoom=0;titleClicks.clear();
                 titleMenu.saveNotice(null);titleMenu.open(true);mode=Mode.TITLE;
             }
             default -> { }
@@ -572,7 +734,7 @@ public final class GamePanel extends JPanel implements Runnable {
             action=titleMenu.click(click.x,click.y);
         }
         if(action==TitleMenu.Action.NEW_GAME||action==TitleMenu.Action.CONTINUE){
-            pendingTitleAction=action;titleLoading=TitleMenu.LOADING_SECONDS;titleClicks.clear();titleMenu.beginLoading();
+            beginTitleLoad(action);
         }else if(action==TitleMenu.Action.EXIT){
             closingTitle=true;
             java.awt.EventQueue.invokeLater(()->{
@@ -580,6 +742,13 @@ public final class GamePanel extends JPanel implements Runnable {
                 if(window!=null){stop();window.dispose();}
             });
         }
+    }
+
+    private void beginTitleLoad(TitleMenu.Action action){
+        pendingTitleAction=action;
+        titleLoading=TitleMenu.LOADING_SECONDS;
+        titleClicks.clear();
+        titleMenu.beginLoading();
     }
     // [BLOCK: MODAL INPUT] GamePanel.closeInventory - Release mouse actions and discard queued UI clicks without retriggering held keys.
     private void closeInventory(){if(inventoryOpen)GameSfx.play("inventory_close");inventoryOpen=false;inventoryClicks.clear();hotbarDrag=-1;keys.clearOverlayActions();}
@@ -625,6 +794,14 @@ public final class GamePanel extends JPanel implements Runnable {
         if(result==VillageDialogue.Result.STAY)return;
         closeDialogue();
         if(result==VillageDialogue.Result.TRADE){smithShop.open();shopClicks.clear();}
+        else if(result==VillageDialogue.Result.STORY_DONE){
+            if(story==MainStory.BRIEFING&&quests.finish(QuestLog.BRIEFING))GameSfx.play("quest_accept");
+            if(story==MainStory.REPORT&&quests.finish(QuestLog.ENDING)){
+                mode=Mode.VICTORY;
+                GameSfx.play("victory_screen");
+                freezeInterpolation();
+            }
+        }
     }
     // [BLOCK: SHOP INPUT] GamePanel.updateShop - Select and purchase upgrades while world clocks remain paused.
     private void updateShop(KeyHandler.Input input){
@@ -683,9 +860,9 @@ public final class GamePanel extends JPanel implements Runnable {
     }
     // [BLOCK: DSA: BFS / A* CACHES] GamePanel.updateNavigation - Refresh enemy flow distances and the optional player trail when needed.
     private void updateNavigation(double dt){
-        if(TankPortal.roomIndex(player.x,player.y)>=0)return;
+        if(player.y>=world.rows*World.T)return;
         flowTimer-=dt;pathTimer-=dt;
-        if(flowVersion!=world.navigationVersion()){flow=null;pathTimer=0;flowVersion=world.navigationVersion();}
+        if(flowVersion!=world.navigationVersion()){flow=null;lastRoute=null;pathTimer=0;flowVersion=world.navigationVersion();}
         int c=World.col(player.x),r=World.row(player.y);
         // The player is narrower than enemies: choose a nearby valid flow root.
         if(!world.walkable(c,r)){
@@ -696,23 +873,33 @@ public final class GamePanel extends JPanel implements Runnable {
             flow=Pathfinder.distances(world,c,r);flowC=c;flowR=r;flowBuilds++;flowTimer=0.35;
         }
         if(hint&&pathTimer<=0){
-            int[] goal=objectiveSite();
-            path=Pathfinder.find(world,c,r,goal[0],goal[1]);
-            // [SECTION: DSA - SHORTEST ROUTE SELECTION] A closed gate becomes the next reachable trail waypoint.
-            if(path.isEmpty()&&(c!=goal[0]||r!=goal[1])){
-                List<Point> best=List.of();double score=Double.MAX_VALUE;
-                for(Palisade.Gate gate:world.palisade.gates()){
-                    double gx=gate.closed.getCenterX(),gy=gate.closed.getCenterY();
-                    int toward=world.forest.contains(player.x,player.y)?-1:1;
-                    switch(gate.side){case NORTH->gy+=36*toward;case SOUTH->gy-=36*toward;case WEST->gx+=36*toward;case EAST->gx-=36*toward;}
-                    List<Point> route=Pathfinder.find(world,c,r,World.col(gx),World.row(gy));
-                    double cost=route.size()+Math.hypot(gx/World.T-goal[0],gy/World.T-goal[1]);
-                    if(!route.isEmpty()&&cost<score){best=route;score=cost;}
-                }
-                path=best;
-            }
-            pathBuilds++;pathTimer=0.6;
+            pathTimer=0.6;
+            Point goal=story.target(world,elder);
+            if(goal==null){lastRoute=null;path=List.of();return;}
+            RouteQuery query=new RouteQuery(c,r,goal);
+            if(query.equals(lastRoute))return;
+            lastRoute=query;
+            path=Pathfinder.find(world,c,r,goal.x,goal.y);
+            pathBuilds++;
+            if(path.isEmpty()&&(c!=goal.x||r!=goal.y))path=routeToGate(c,r,goal);
         }
+    }
+    // [BLOCK: DSA - BFS / A* ROUTE FALLBACK] Use the distance field to select one reachable gate.
+    private List<Point> routeToGate(int col,int row,Point goal){
+        int[][] distances=col==flowC&&row==flowR?flow:Pathfinder.distances(world,col,row);
+        Point best=null;
+        double score=Double.MAX_VALUE;
+        int toward=world.forest.contains(player.x,player.y)?-1:1;
+        for(Palisade.Gate gate:world.palisade.gates()){
+            double gx=gate.closed.getCenterX(),gy=gate.closed.getCenterY();
+            switch(gate.side){case NORTH->gy+=36*toward;case SOUTH->gy-=36*toward;case WEST->gx+=36*toward;case EAST->gx-=36*toward;}
+            int x=World.col(gx),y=World.row(gy),distance=distances[y][x];
+            double cost=distance+Math.hypot(x-goal.x,y-goal.y);
+            if(distance>=0&&cost<score){best=new Point(x,y);score=cost;}
+        }
+        if(best==null)return List.of();
+        pathBuilds++;
+        return Pathfinder.find(world,col,row,best.x,best.y);
     }
     // [BLOCK: DSA: FIFO QUEUE] GamePanel.processEvents - Remove defeat events in insertion order after actor updates, then award progression.
     private void processEvents(){
@@ -740,8 +927,32 @@ public final class GamePanel extends JPanel implements Runnable {
     }
     // [BLOCK: GAMEPLAY INTERACTION] GamePanel.interact - Open a nearby gate or talk to the nearest available villager.
     private void interact(){
+        AgyuHome home=world.home;
+        if(AgyuHome.contains(player.x,player.y)){
+            if(home.byExit(player))home.openDoor(false);
+            else if(home.byBed(player)&&world.dayNight.night()){
+                resting=true;
+                GameSfx.clearWorld();
+                player.arriveAt(player.x,player.y,Player.Dir.UP);
+            }
+            if(home.crossing()||resting){keys.clearOverlayActions();freezeInterpolation();}
+            return;
+        }
+        if(home.byEntrance(player)){
+            home.openDoor(true);
+            player.arriveAt(player.x,player.y,Player.Dir.UP);
+            keys.clearOverlayActions();
+            freezeInterpolation();
+            return;
+        }
         if(world.interactGate(player,enemies,npcs,villageWatch))return;
         if(forestEncounters.recallBoss(player,enemies))return;
+        if(quests.done(QuestLog.BRIEFING)&&MainStory.byStone(player)){
+            readingStone=true;storyClick=false;
+            GameSfx.play("dialogue_advance");
+            keys.clearOverlayActions();freezeInterpolation();
+            return;
+        }
         Npc nearest=nearestVillager();
         if(nearest==null)return;
         nearest.facePlayer(player);
@@ -749,7 +960,8 @@ public final class GamePanel extends JPanel implements Runnable {
         if(Math.abs(dx)>Math.abs(dy))player.dir=dx<0?Player.Dir.LEFT:Player.Dir.RIGHT;
         else if(dy!=0)player.dir=dy<0?Player.Dir.UP:Player.Dir.DOWN;
         player.vx=player.vy=0;player.state=Player.State.IDLE;
-        dialogue.open(nearest,sideQuests);dialogueClicks.clear();keys.clearOverlayActions();hotbarDrag=-1;
+        dialogue.open(nearest,sideQuests,nearest==elder?story:null);
+        dialogueClicks.clear();keys.clearOverlayActions();hotbarDrag=-1;
         freezeInterpolation();
     }
 
@@ -761,114 +973,156 @@ public final class GamePanel extends JPanel implements Runnable {
         }
         return nearest;
     }
-    // [BLOCK: BOSS OBJECTIVE SELECTION] GamePanel.objectiveSite - Route the optional trail to the nearest undefeated villain.
-    private int[] objectiveSite(){
-        int targetC=World.col(World.SPAWN_X),targetR=World.row(World.SPAWN_Y);
-        double best=Double.MAX_VALUE;
-        for(ForestRegion.Arena arena:world.forest.arenas()){
-            if(quests.done(BossIdentity.inClearing(arena.id()).questId))continue;
-            int c=arena.c(),r=arena.r();
-            double distance=Math.hypot(player.x-(c+.5)*World.T,player.y-(r+.5)*World.T);
-            if(distance<best){best=distance;targetC=c;targetR=r;}
-        }
-        return new int[]{targetC,targetR};
-    }
     // [BLOCK: OOP: POLYMORPHISM / SORTING] GamePanel.paintComponent - Sort Drawable objects by feet depth and dispatch each concrete draw implementation.
     @Override protected void paintComponent(Graphics graphics){
         super.paintComponent(graphics);
         synchronized(lock){
             long begin=System.nanoTime();
-            if(mode==Mode.TITLE){
-                Graphics2D screen=(Graphics2D)graphics.create();
-                try{
-                    java.awt.Rectangle v=viewport();Graphics2D title=buffer.createGraphics();try{titleMenu.draw(title);}finally{title.dispose();}
-                    screen.drawImage(buffer,v.x,v.y,v.width,v.height,null);
-                }finally{screen.dispose();}
-                return;
+            Viewport view=viewport();
+            if(view.width()==0||view.height()==0)return;
+            int sceneWidth=view.sceneWidth(),margin=view.margin();
+            if(buffer.getWidth()!=sceneWidth){
+                buffer=new BufferedImage(sceneWidth,VIEW_H,BufferedImage.TYPE_INT_RGB);
+                lighting=new WorldLighting(sceneWidth,VIEW_H);
             }
             Graphics2D g=buffer.createGraphics();
             try{
-                g.setRenderingHint(RenderingHints.KEY_ANTIALIASING,RenderingHints.VALUE_ANTIALIAS_OFF);
-                int cx=(int)Math.round(prevCamX+(camX-prevCamX)*alpha)+Fx.shakeX;
-                int cy=(int)Math.round(prevCamY+(camY-prevCamY)*alpha)+Fx.shakeY;
-                int roomIndex=TankPortal.roomIndex(player.x,player.y);
-                boolean inHall=roomIndex>=0;
-                if(inHall){
-                    g.setColor(INK);g.fillRect(0,0,VIEW_W,VIEW_H);
-                    TankPortal.drawHall(g,cx,cy,roomIndex);
-                    if(forestEncounters.territories().get(roomIndex).defeated())
-                        TankPortal.drawPortal(g,cx,cy,TankPortal.ROOMS[roomIndex].x(),TankPortal.exitY(roomIndex),roomIndex,time);
-                }
-                else world.drawGround(g,cx,cy,VIEW_W,VIEW_H,time);
-                if(!inHall)for(int i=0;i<TankPortal.ROOMS.length;i++){
-                    double x=TankPortal.entranceX(i),y=TankPortal.entranceY(i);
-                    if(visible(x,y,cx,cy,140))TankPortal.drawPortal(g,cx,cy,x,y,i,time);
-                }
-                for(Enemy enemy:enemies){
-                    if(TankPortal.roomIndex(enemy.x,enemy.y)!=roomIndex)continue;
-                    if(enemy instanceof ArenaBoss boss&&visible(boss.x,boss.y,cx,cy,512))boss.drawGround(g,cx,cy,alpha);
-                    else if(enemy instanceof SpectralKnight knight&&visible(knight.x,knight.y,cx,cy,128))knight.drawGround(g,cx,cy);
-                    else if(enemy instanceof BossMinion minion&&visible(minion.x,minion.y,cx,cy,224))minion.drawGround(g,cx,cy);
-                    else if(enemy instanceof ForestBeast boar&&visible(boar.x,boar.y,cx,cy,128))boar.drawGround(g,cx,cy,alpha);
-                }
-                if(hint&&mode==Mode.PLAYING){
-                    g.setColor(new Color(241,201,121,150));
-                    for(Point p:path)g.fillRect((int)((p.x+0.5)*World.T)-cx-1,(int)((p.y+0.5)*World.T)-cy-1,3,3);
-                }
-                drawList.clear();
-                if(!inHall){
-                    for(World.Tree tree:world.trees)if(visible(tree.x,tree.y,cx,cy,160))drawList.add(tree);
-                    for(World.Building house:world.buildings)if(visible(house.x,house.y,cx,cy,224))drawList.add(house);
-                    for(World.Prop prop:world.props)if(visible(prop.x,prop.y,cx,cy,160))drawList.add(prop);
-                    for(Npc npc:npcs)if(npc.visible()&&visible(npc.x(),npc.y(),cx,cy,112))drawList.add(npc);
-                    for(VillageGuard guard:villageWatch.guards())if(visible(guard.x(),guard.y(),cx,cy,80))drawList.add(guard);
-                    world.collectLandscape(drawList,cx,cy,VIEW_W,VIEW_H);
-                }
-                for(Enemy enemy:enemies)if(TankPortal.roomIndex(enemy.x,enemy.y)==roomIndex
-                        &&visible(enemy.x,enemy.y,cx,cy,enemy instanceof ArenaBoss?512:enemy instanceof BossMinion?260:96))drawList.add(enemy);
-                for(CoinDrop coin:coinDrops)drawList.add(coin);
-                drawList.add(player);
-                // [SECTION: DSA - SORTING] Ascending feet depth gives correct foreground overlap.
-                drawList.sort(Comparator.comparingDouble(Drawable::sortY));
-                // Keep lightning and afterimages behind the complete current character.
-                DashEffects.draw(g,cx,cy);
-                for(Drawable drawable:drawList){
-                    if(drawable instanceof World.Tree tree)tree.draw(g,cx,cy,alpha,player);
-                    else drawable.draw(g,cx,cy,alpha);
-                }
-                boolean showPrompts=mode==Mode.PLAYING&&!portalTransition.active()&&!dialogue.open()&&!bossDialogue.open()&&!inventoryOpen&&!smithShop.isOpen()&&!mapOpen&&!journalOpen;
-                if(showPrompts)world.palisade.drawPrompt(g,player,cx,cy,VIEW_W,VIEW_H);
-                Fx.draw(g,cx,cy);
-                lighting.draw(g,world,player,enemies,villageWatch.guards(),cx,cy,alpha);
-                if(!inHall)for(Enemy enemy:enemies)if(enemy instanceof Sigbin creature)creature.drawOverlay(g,VIEW_W,VIEW_H);
-                if(showPrompts)drawVillagePrompts(g,cx,cy);
-                drawHud(g);
-                if(showPrompts)drawTerritoryStatus(g);
-                if(mapOpen)drawMap(g);
-                if(journalOpen)drawJournal(g);
-                if(inventoryOpen)inventoryScreen.draw(g,player);
-                if(smithShop.isOpen())smithShop.draw(g,player);
-                if(debug)drawDiagnostics(g);
-                if(dialogue.open())DialogueScreen.draw(g,dialogue,sideQuests);
-                if(bossDialogue.open())BossDialogueScreen.draw(g,bossDialogue);
-                portalTransition.draw(g,(int)Math.round(player.x)-cx,(int)Math.round(player.y)-cy-24);
-                if(mode==Mode.PAUSED)pauseMenu.draw(g,titleMenu);
-                else if(mode==Mode.DEFEAT)drawModal(g,"AGYU HAS FALLEN","Press R to begin a new journey");
-                else if(mode==Mode.VICTORY)drawModal(g,"THE GROVE REMEMBERS","Enter to explore and rematch   |   R to restart");
+                g.setClip(0,0,sceneWidth,VIEW_H);
+                if(mode==Mode.TITLE)titleMenu.draw(g,sceneWidth);
+                else drawScene(g,sceneWidth,margin);
             }finally{g.dispose();}
             Graphics2D screen=(Graphics2D)graphics.create();
             try{
                 screen.setRenderingHint(RenderingHints.KEY_INTERPOLATION,RenderingHints.VALUE_INTERPOLATION_NEAREST_NEIGHBOR);
-                java.awt.Rectangle v=viewport();screen.drawImage(buffer,v.x,v.y,v.width,v.height,null);
+                screen.drawImage(buffer,0,view.top(),view.width(),view.height(),null);
             }finally{screen.dispose();}
             renderMs=renderMs*0.9+(System.nanoTime()-begin)/1e6*0.1;
             frames++;long now=System.nanoTime();
             if(now-frameWindow>=1_000_000_000L){shownFps=(int)(frames*1e9/(now-frameWindow));frames=0;frameWindow=now;}
         }
     }
+
+    private void drawScene(Graphics2D g,int sceneWidth,int margin){
+        g.setRenderingHint(RenderingHints.KEY_ANTIALIASING,RenderingHints.VALUE_ANTIALIAS_OFF);
+        double centerX=prevCamX+(camX-prevCamX)*alpha+VIEW_W*.5;
+        int cy=(int)Math.round(prevCamY+(camY-prevCamY)*alpha)+Fx.shakeY;
+        int roomIndex=TankPortal.roomIndex(player.x,player.y);
+        boolean inHall=roomIndex>=0;
+        boolean atHome=AgyuHome.contains(player.x,player.y);
+        boolean outdoors=!inHall&&!atHome;
+        int cx=(int)Math.round(outdoors?Math.max(0,Math.min(centerX-sceneWidth*.5,world.cols*World.T-sceneWidth))
+                :inHall?TankPortal.cameraX(roomIndex,centerX,sceneWidth):centerX-sceneWidth*.5)+Fx.shakeX;
+        if(atHome){
+            g.setColor(INK);g.fillRect(0,0,sceneWidth,VIEW_H);
+            world.home.draw(g,cx,cy);
+        }
+        else if(inHall){
+            g.setColor(INK);g.fillRect(0,0,sceneWidth,VIEW_H);
+            TankPortal.drawHall(g,cx,cy,roomIndex);
+            if(forestEncounters.territories().get(roomIndex).defeated())
+                TankPortal.drawPortal(g,cx,cy,TankPortal.ROOMS[roomIndex].x(),TankPortal.exitY(roomIndex),roomIndex,time);
+        }
+        else world.drawGround(g,cx,cy,sceneWidth,VIEW_H,time);
+        if(outdoors)MainStory.drawStone(g,cx,cy);
+        if(outdoors)for(int i=0;i<TankPortal.ROOMS.length;i++){
+            double x=TankPortal.entranceX(i),y=TankPortal.entranceY(i);
+            if(visible(x,y,cx,cy,sceneWidth,140))TankPortal.drawPortal(g,cx,cy,x,y,i,time);
+        }
+        visibleEnemies.clear();
+        if(!atHome)for(Enemy enemy:enemies){
+            int cull=enemy instanceof ArenaBoss?512:enemy instanceof BossMinion?260:128;
+            if(!visible(enemy.x,enemy.y,cx,cy,sceneWidth,cull)||TankPortal.roomIndex(enemy.x,enemy.y)!=roomIndex)continue;
+            visibleEnemies.add(enemy);
+            if(enemy instanceof ArenaBoss boss)boss.drawGround(g,cx,cy,alpha);
+            else if(enemy instanceof BossMinion minion)minion.drawGround(g,cx,cy);
+            else if(enemy instanceof ForestBeast beast)beast.drawGround(g,cx,cy,alpha);
+        }
+        if(outdoors&&hint&&mode==Mode.PLAYING){
+            g.setColor(new Color(GOLD.getRed(),GOLD.getGreen(),GOLD.getBlue(),150));
+            for(Point p:path)g.fillRect((int)((p.x+0.5)*World.T)-cx-1,(int)((p.y+0.5)*World.T)-cy-1,3,3);
+        }
+        drawList.clear();
+        if(outdoors){
+            for(World.Tree tree:world.trees)if(visible(tree.x,tree.y,cx,cy,sceneWidth,160))drawList.add(tree);
+            for(World.Building house:world.buildings)if(house.visibleIn(cx,cy,sceneWidth,VIEW_H))drawList.add(house);
+            for(World.Prop prop:world.props)if(visible(prop.x,prop.y,cx,cy,sceneWidth,160))drawList.add(prop);
+            for(Npc npc:npcs)if(npc.visible()&&visible(npc.x(),npc.y(),cx,cy,sceneWidth,112))drawList.add(npc);
+            for(VillageGuard guard:villageWatch.guards())if(visible(guard.x(),guard.y(),cx,cy,sceneWidth,80))drawList.add(guard);
+            world.collectLandscape(drawList,cx,cy,sceneWidth,VIEW_H);
+        }
+        for(Enemy enemy:visibleEnemies)drawList.add(enemy);
+        if(!atHome)for(CoinDrop coin:coinDrops)if(coin.visibleIn(cx,cy,sceneWidth,VIEW_H))drawList.add(coin);
+        drawList.add(player);
+        // [SECTION: DSA - SORTING] Ascending feet depth gives correct foreground overlap.
+        drawList.sort(BY_DEPTH);
+        // Keep lightning and afterimages behind the complete current character.
+        DashEffects.draw(g,cx,cy);
+        for(Drawable drawable:drawList){
+            if(drawable instanceof World.Tree tree)tree.draw(g,cx,cy,alpha,player);
+            else {
+                drawable.draw(g,cx,cy,alpha);
+                if(drawable==world.home.house)world.home.drawSign(g,cx,cy);
+            }
+        }
+        if(outdoors)world.birds.draw(g,world.dayNight,cx,cy,sceneWidth,VIEW_H,time);
+        boolean showPrompts=mode==Mode.PLAYING&&!readingStone&&!portalTransition.active()&&!world.home.crossing()&&!resting
+                &&!dialogue.open()&&!bossDialogue.open()&&!inventoryOpen&&!smithShop.isOpen()&&mapZoom==0&&!journalOpen;
+        if(showPrompts&&outdoors)world.palisade.drawPrompt(g,player,cx,cy,sceneWidth,VIEW_H);
+        if(!atHome){
+            Fx.draw(g,cx,cy);
+            lighting.draw(g,world,player,visibleEnemies,villageWatch.guards(),cx,cy,alpha);
+        }
+        if(outdoors&&mode!=Mode.DEFEAT)for(Enemy enemy:enemies)
+            if(enemy instanceof Sigbin creature)creature.drawOverlay(g,sceneWidth,VIEW_H);
+        g.translate(margin,0);
+        int uiCameraX=cx+margin;
+        if(mode==Mode.DEFEAT){
+            defeatScreen.draw(g,world.dayNight.label(),quests.bossesDefeated(),QuestLog.BOSSES.length);
+        }else{
+            if(showPrompts&&outdoors&&!world.home.byEntrance(player))drawVillagePrompts(g,uiCameraX,cy);
+            drawHud(g);
+            if(showPrompts){drawTerritoryStatus(g);drawActionPrompt(g);}
+            if(mapZoom>0)drawMap(g);
+            if(journalOpen)drawJournal(g);
+            if(inventoryOpen)inventoryScreen.draw(g,player);
+            if(smithShop.isOpen())smithShop.draw(g,player);
+            if(debug)drawDiagnostics(g);
+            if(dialogue.open())DialogueScreen.draw(g,dialogue,sideQuests);
+            if(bossDialogue.open())BossDialogueScreen.draw(g,bossDialogue);
+            portalTransition.draw(g,(int)Math.round(player.x)-uiCameraX,(int)Math.round(player.y)-cy-24);
+            drawHomeFade(g);
+            if(mode==Mode.PAUSED)pauseMenu.draw(g,titleMenu);
+            else if(mode==Mode.VICTORY)StoryScreen.ending(g);
+            else if(readingStone)StoryScreen.inscription(g,quests.done(QuestLog.STONE));
+        }
+    }
     // [BLOCK: FUNCTION] GamePanel.visible - Handle visible for GamePanel.
-    private boolean visible(double x,double y,int cx,int cy,int margin){
-        return x>cx-margin&&x<cx+VIEW_W+margin&&y>cy-margin&&y<cy+VIEW_H+margin;
+    private boolean visible(double x,double y,int cx,int cy,int width,int margin){
+        return x>cx-margin&&x<cx+width+margin&&y>cy-margin&&y<cy+VIEW_H+margin;
+    }
+    private void drawActionPrompt(Graphics2D g){
+        AgyuHome home=world.home;
+        String prompt=null;
+        if(home.byEntrance(player))prompt="E  Enter Agyu's home";
+        else if(home.byExit(player))prompt="E  Leave";
+        else if(home.byBed(player))prompt=world.dayNight.night()?"E  Sleep until dawn":"Rest here at night";
+        else if(quests.done(QuestLog.BRIEFING)&&MainStory.byStone(player))prompt="E  Read the River Stone";
+        if(prompt==null)return;
+        g.setFont(BOLD);
+        int width=g.getFontMetrics().stringWidth(prompt)+20;
+        card(g,(VIEW_W-width)/2,265,width,21);
+        center(g,prompt,279,CREAM);
+    }
+
+    private void drawHomeFade(Graphics2D g){
+        double fade=Math.max(world.home.doorFade(),restFade);
+        if(fade<=0)return;
+        g.setColor(UiTheme.shade((int)Math.round(255*fade)));
+        UiTheme.coverViewport(g);
+        if(resting&&fade>.8){
+            g.setFont(BOLD);
+            center(g,"Sleeping until dawn",VIEW_H/2,GOLD);
+        }
     }
     private void drawTerritoryStatus(Graphics2D g){
         int room=TankPortal.roomIndex(player.x,player.y);
@@ -890,10 +1144,14 @@ public final class GamePanel extends JPanel implements Runnable {
     private void drawVillagePrompts(Graphics2D g,int cx,int cy){
         Npc nearby=world.palisade.nearest(player.x,player.y)==null?nearestVillager():null;
         for(Npc npc:npcs){
-            if(!npc.available()||!visible(npc.x(),npc.y(),cx,cy,40))continue;
+            if(!npc.available()||!visible(npc.x(),npc.y(),cx,cy,VIEW_W,40))continue;
             int x=(int)Math.round(npc.renderX(alpha))-cx,y=(int)Math.round(npc.renderY(alpha))-cy;
             if(npc==nearby){
                 DialogueScreen.drawPrompt(g,npc,x,y-59);
+                continue;
+            }
+            if(npc==elder&&story.needsElder()){
+                DialogueScreen.drawQuestMark(g,x,y-67,true);
                 continue;
             }
             SideQuests.Task task=SideQuests.offeredBy(npc.id());
@@ -905,13 +1163,13 @@ public final class GamePanel extends JPanel implements Runnable {
                 DialogueScreen.drawQuestMark(g,x,y-67,status==SideQuests.Status.READY);
         }
         double bankX=(MountainRiver.VIEWING_BANK_COL+.5)*World.T,bankY=(MountainRiver.VIEWING_BANK_ROW+.5)*World.T;
-        if(sideQuests.status(SideQuests.Task.RIVER_WATCH)==SideQuests.Status.ACTIVE&&visible(bankX,bankY,cx,cy,12))
+        if(sideQuests.status(SideQuests.Task.RIVER_WATCH)==SideQuests.Status.ACTIVE&&visible(bankX,bankY,cx,cy,VIEW_W,12))
             DialogueScreen.drawQuestMark(g,(int)bankX-cx,(int)bankY-cy-11,false);
     }
     // [BLOCK: FUNCTION] GamePanel.card - Handle card for GamePanel.
     private void card(Graphics2D g,int x,int y,int width,int height){
-        g.setColor(new Color(18,26,29,235));g.fillRect(x,y,width,height);
-        g.setColor(new Color(0x796848));g.drawRect(x,y,width,height);
+        g.setColor(new Color(UiTheme.WELL.getRed(),UiTheme.WELL.getGreen(),UiTheme.WELL.getBlue(),235));g.fillRect(x,y,width,height);
+        g.setColor(UiTheme.BRASS);g.drawRect(x,y,width,height);
     }
     // [BLOCK: FUNCTION] GamePanel.text - Handle text for GamePanel.
     private void text(Graphics2D g,String text,int x,int y,Color color){g.setColor(color);g.drawString(text,x,y);}
@@ -921,14 +1179,16 @@ public final class GamePanel extends JPanel implements Runnable {
     }
     // [BLOCK: FUNCTION] GamePanel.vitalBar - Handle vital bar for GamePanel.
     private void vitalBar(Graphics2D g,int x,int y,int width,int height,double ratio,Color fill,Color shine){
-        g.setColor(new Color(0x080F17));g.fillRect(x-1,y-1,width+2,height+2);
-        g.setColor(new Color(0x35444C));g.fillRect(x,y,width,height);
+        g.setColor(INK);g.fillRect(x-1,y-1,width+2,height+2);
+        g.setColor(UiTheme.PANEL_LIGHT);g.fillRect(x,y,width,height);
         int filled=(int)Math.round(width*Math.max(0,Math.min(1,ratio)));
         g.setColor(fill);g.fillRect(x,y,filled,height);
         if(filled>0){g.setColor(shine);g.fillRect(x,y,filled,2);}
     }
     // [BLOCK: FUNCTION] GamePanel.drawHud - Render draw hud using the current graphics state.
     private void drawHud(Graphics2D g){
+        int margin=(buffer.getWidth()-VIEW_W)/2;
+        g.translate(-margin,0);
         g.setFont(SMALL);
         text(g,"HEALTH",19,22,INK);text(g,"HEALTH",18,21,CREAM);
         vitalBar(g,HUD_VITAL_X,13,HUD_VITAL_WIDTH,10,player.health()/(double)player.maxHealth(),new Color(0x69C833),new Color(0xC3F578));
@@ -936,25 +1196,52 @@ public final class GamePanel extends JPanel implements Runnable {
         vitalBar(g,HUD_VITAL_X,29,HUD_VITAL_WIDTH,10,player.energy()/player.maxEnergy(),new Color(player.energyExhausted()?0xAD6925:0xED9C23),new Color(0xFFE07B));
         text(g,"SHIELD",19,54,INK);text(g,"SHIELD",18,53,CREAM);
         vitalBar(g,HUD_VITAL_X,45,HUD_VITAL_WIDTH,10,player.protection()/(double)player.maxProtection(),new Color(0x22A9EB),new Color(0x8CEDFF));
-        text(g,"COINS "+player.coins(),192,22,INK);text(g,"COINS "+player.coins(),191,21,new Color(0xFFD45A));
-        card(g,VIEW_W-112,10,104,92);
-        boolean inHall=TankPortal.roomIndex(player.x,player.y)>=0;
-        text(g,inHall?"BOSS HALL":world.forest.contains(player.x,player.y)?"FOREST":"VILLAGE",VIEW_W-104,21,GOLD);text(g,"N",VIEW_W-22,21,MUTED);
-        g.setColor(new Color(0x796848));g.drawRect(VIEW_W-109,25,98,74);
-        villageMap.draw(g,player,quests,VIEW_W-108,26,96,72,alpha,false,villageWatch.alarmGate(world));
+        text(g,"COINS "+player.coins(),192,22,INK);text(g,"COINS "+player.coins(),191,21,GOLD);
         drawTimeOfDay(g);
+        g.translate(2*margin,0);
+        if(mapZoom==0){
+            Rectangle frame=MapScreen.MINI_FRAME,map=MapScreen.MINI;
+            card(g,frame.x,frame.y,frame.width,frame.height);
+            boolean inHall=TankPortal.roomIndex(player.x,player.y)>=0;
+            boolean atHome=AgyuHome.contains(player.x,player.y);
+            text(g,atHome?"HOME":inHall?"BOSS HALL":world.forest.contains(player.x,player.y)?"FOREST":"VILLAGE",frame.x+8,21,GOLD);
+            text(g,"[M]",frame.x+79,21,MUTED);
+            g.setColor(UiTheme.BRASS);g.drawRect(map.x-1,map.y-1,map.width+2,map.height+2);
+            villageMap.draw(g,player,quests,map.x,map.y,map.width,map.height,alpha,false,villageWatch.alarmGate(world));
+            drawStoryTask(g,frame);
+        }
+        g.translate(-margin,0);
         drawBossHealth(g);
         String raidNotice=villageWatch.notice(player,world);
         if(raidNotice!=null){
             int width=g.getFontMetrics().stringWidth(raidNotice)+18;
-            card(g,(VIEW_W-width)/2,108,width,20);
-            center(g,raidNotice,122,GOLD);
+            card(g,(VIEW_W-width)/2,160,width,20);
+            center(g,raidNotice,174,GOLD);
         }
         if(!inventoryOpen&&!smithShop.isOpen()&&!dialogue.open()&&!bossDialogue.open())HotbarHud.draw(g,player,VIEW_W,VIEW_H);
     }
+
+    private void drawStoryTask(Graphics2D g,Rectangle minimap){
+        int right=minimap.x+minimap.width-3,y=minimap.y+minimap.height+10;
+        g.setFont(TASK_LABEL);
+        taskLine(g,story.progress(),right,y,taskNotice>0?GOLD:MUTED);
+        g.setFont(TASK_TEXT);
+        taskLine(g,story.task,right,y+10,CREAM);
+        g.setFont(TASK_LABEL);
+        int room=TankPortal.roomIndex(player.x,player.y);
+        String detail=story.guidance(world,elder,room,room>=0&&forestEncounters.territories().get(room).defeated());
+        taskLine(g,detail,right,y+19,MUTED);
+        g.setFont(SMALL);
+    }
+
+    private void taskLine(Graphics2D g,String label,int right,int y,Color color){
+        int x=right-g.getFontMetrics().stringWidth(label);
+        text(g,label,x+1,y+1,INK);
+        text(g,label,x,y,color);
+    }
     // [BLOCK: WORLD CLOCK HUD] GamePanel.drawTimeOfDay - Show a compact numbered phase and next-change countdown below the resource bars.
     private void drawTimeOfDay(Graphics2D g){
-        DayNightCycle cycle=world.dayNight;Color color=new Color(cycle.night()?0xD2B8FF:0xF1D894);
+        DayNightCycle cycle=world.dayNight;Color color=cycle.night()?CREAM:GOLD;
         String label=cycle.label()+"  "+cycle.countdown();
         text(g,label,19,71,INK);text(g,label,18,70,color);
         if(cycle.night()){text(g,"STRONGER FOES",139,71,INK);text(g,"STRONGER FOES",138,70,color);}
@@ -967,12 +1254,11 @@ public final class GamePanel extends JPanel implements Runnable {
             if(distance<range){range=distance;nearest=boss;}
         }
         if(nearest==null)return;
-        Color color=new Color(nearest.accent());
         String name=nearest.bossName()+(nearest.state()==ArenaBoss.State.SUMMON?"  /  SUMMONING":"");
         int tx=(VIEW_W-g.getFontMetrics().stringWidth(name))/2;
         int barY=bossDialogue.open()?207:VIEW_H-84;
         text(g,name,tx+1,barY-5,INK);text(g,name,tx,barY-6,CREAM);
-        vitalBar(g,VIEW_W/2-100,barY,200,8,nearest.health()/(double)nearest.maxHealth(),color,new Color(0xF6E5C6));
+        vitalBar(g,VIEW_W/2-100,barY,200,8,nearest.health()/(double)nearest.maxHealth(),GOLD,CREAM);
         String ally=nearest.allyName();
         if(ally!=null&&!bossDialogue.open()){
             g.setFont(SMALL);
@@ -982,32 +1268,37 @@ public final class GamePanel extends JPanel implements Runnable {
 
     // [BLOCK: FUNCTION] GamePanel.drawMap - Render draw map using the current graphics state.
     private void drawMap(Graphics2D g){
-        g.setColor(new Color(0,0,0,145));g.fillRect(0,0,VIEW_W,VIEW_H);
-        card(g,66,42,348,277);g.setFont(BOLD);center(g,"VILLAGE OF THE LOST GROVE",61,GOLD);
-        villageMap.draw(g,player,quests,80,72,320,240,alpha,true,villageWatch.alarmGate(world));
+        MapScreen.drawFrame(g,mapZoom);
+        Rectangle map=MapScreen.mapBounds(mapZoom);
+        MapScreen.rim(g,map);
+        boolean showLabels=mapZoom>=.75;
+        villageMap.draw(g,player,quests,map.x,map.y,map.width,map.height,alpha,showLabels,villageWatch.alarmGate(world));
+        if(!showLabels)return;
+        if(hint)villageMap.drawRoute(g,map,path);
+        Point target=story.target(world,elder);
+        if(target!=null)villageMap.drawQuestPin(g,map.x,map.y,map.width,map.height,
+                (target.x+.5)*World.T,(target.y+.5)*World.T);
         for(SideQuests.Task task:SideQuests.TASKS){
             String npcId=sideQuests.targetNpc(task);
             if(npcId!=null){
                 for(Npc npc:npcs)if(npcId.equals(npc.id()))
-                    villageMap.drawQuestPin(g,80,72,320,240,npc.x(),npc.y());
+                    villageMap.drawQuestPin(g,map.x,map.y,map.width,map.height,npc.x(),npc.y());
             }else if(task==SideQuests.Task.RIVER_WATCH&&sideQuests.status(task)==SideQuests.Status.ACTIVE){
-                villageMap.drawQuestPin(g,80,72,320,240,(MountainRiver.VIEWING_BANK_COL+.5)*World.T,
+                villageMap.drawQuestPin(g,map.x,map.y,map.width,map.height,(MountainRiver.VIEWING_BANK_COL+.5)*World.T,
                         (MountainRiver.VIEWING_BANK_ROW+.5)*World.T);
             }
         }
-        g.setFont(SMALL);center(g,"Portals use solid diamonds  |  M to close",332,CREAM);
     }
     // [BLOCK: FUNCTION] GamePanel.drawJournal - Render draw journal using the current graphics state.
     private void drawJournal(Graphics2D g){
-        g.setColor(new Color(0,0,0,145));g.fillRect(0,0,VIEW_W,VIEW_H);
+        g.setColor(UiTheme.shade(145));UiTheme.coverViewport(g);
         card(g,28,35,424,285);g.setFont(BOLD);center(g,"AGYU'S JOURNAL",56,GOLD);
         text(g,"MAIN QUEST",47,81,GOLD);text(g,"SIDE QUESTS",251,81,GOLD);
-        g.setColor(new Color(0x455650));g.drawLine(237,71,237,181);g.drawLine(47,192,432,192);
+        g.setColor(UiTheme.BRASS_DARK);g.drawLine(237,71,237,181);g.drawLine(47,192,432,192);
         g.setFont(SMALL);int y=104;
-        for(BossIdentity boss:BossIdentity.values()){
-            text(g,(quests.done(boss.questId)?"[x] ":"[ ] ")+boss.name()+" / portal "+(boss.ordinal()+1),47,y,CREAM);y+=18;
+        for(MainStory chapter:MainStory.CHAPTERS){
+            text(g,(quests.done(chapter.questId)?"[x] ":"[ ] ")+chapter.task,47,y,story==chapter?GOLD:CREAM);y+=14;
         }
-        text(g,(quests.done("forest")?"[x] ":"[ ] ")+"Protect the forest",47,y,CREAM);
         int sideY=103;
         for(SideQuests.Task task:SideQuests.TASKS){
             SideQuests.Status status=sideQuests.status(task);
@@ -1032,12 +1323,5 @@ public final class GamePanel extends JPanel implements Runnable {
         text(g,String.format(java.util.Locale.ROOT,"Paint %d/s | update %.2fms | render %.2fms",shownFps,updateMs,renderMs),18,140,CREAM);
         text(g,"BFS builds "+flowBuilds+" | A* builds "+pathBuilds+" | trail "+path.size(),18,154,CREAM);
         text(g,"Tree checks "+world.collisionChecks+" | particles "+Fx.list.size(),18,168,MUTED);
-    }
-    // [BLOCK: FUNCTION] GamePanel.drawModal - Render draw modal using the current graphics state.
-    private void drawModal(Graphics2D g,String title,String subtitle){
-        g.setColor(new Color(8,15,18,195));g.fillRect(0,0,VIEW_W,VIEW_H);
-        card(g,35,125,410,103);g.setFont(new Font("Serif",Font.BOLD,25));center(g,title,163,GOLD);
-        g.setFont(SMALL);center(g,subtitle,191,CREAM);
-        if(mode==Mode.VICTORY)center(g,"Bosses "+quests.bossesDefeated()+"/3 / enemies "+kills+" / time "+(int)time+"s",213,MUTED);
     }
 }

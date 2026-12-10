@@ -64,7 +64,11 @@ public final class GameTests {
         check(overflow.count(Inventory.Item.HEALTH_POTION)==Integer.MAX_VALUE,"Overflow modified inventory");
         QuestLog log=new QuestLog();check(!log.finish("forest")&&!log.finish("unknown"),"Quest prerequisites");
         for(String id:QuestLog.BOSSES){check(log.finish(id),"Independent villain objective");check(!log.finish(id),"Duplicate boss quest");}
-        check(log.bossesDefeated()==3&&log.finish("forest")&&!log.finish("forest"),"Boss prerequisite progression");
+        check(log.bossesDefeated()==3&&!log.finish(QuestLog.ENDING)&&!log.finish(QuestLog.STONE),"Ending or clue skipped its story prerequisites");
+        check(log.finish(QuestLog.BRIEFING)&&log.finish(QuestLog.STONE)&&log.finish(QuestLog.ENDING)&&!log.finish(QuestLog.ENDING),
+                "Story prerequisites failed to unlock a single ending");
+        log.restore(QuestLog.migrateLegacyMask(QuestLog.LEGACY_MASK),List.of());
+        check(MainStory.current(log)==MainStory.COMPLETE,"A finished legacy journey reopened the main story");
         KeyHandler keys=new KeyHandler();press(keys,KeyEvent.VK_J);
         check(keys.poll().pressed(KeyHandler.ATTACK),"Attack edge lost");
         press(keys,KeyEvent.VK_J);check(!keys.poll().pressed(KeyHandler.ATTACK),"Autorepeat attack");
@@ -93,6 +97,7 @@ public final class GameTests {
         checks += TitleMenuTests.run();
         checks += GameAudioTests.run();
         checks += GameSfxTests.run();
+        checks += StartupAssetTests.run();
         checks += PresentationTests.run();
         checks += SpearCarryTests.run();
         checks += InventoryGuardTests.run();
@@ -213,6 +218,7 @@ public final class GameTests {
         QuestLog log=(QuestLog)field(panel,"quests");
         List<Enemy> enemies=(List<Enemy>)field(panel,"enemies");
         render(panel,"build/preview-game.png");
+        testWideDisplay(panel);
         player.state=Player.State.ATTACK;player.dir=Player.Dir.UP;player.stateTime=0.18;
         render(panel,"build/preview-combat-up-in-game.png");
         player.dir=Player.Dir.DOWN;player.stateTime=0.20;
@@ -220,7 +226,7 @@ public final class GameTests {
         player.state=Player.State.IDLE;player.dir=Player.Dir.DOWN;player.stateTime=0;
         testPanelMouse(panel);
         testPanelCombos(panel);
-        tap(panel,KeyEvent.VK_M);render(panel,"build/preview-map.png");
+        tap(panel,KeyEvent.VK_M);panel.update(.3);render(panel,"build/preview-map.png");
         double pausedTime=(double)field(panel,"time");panel.update(1.0);
         check((double)field(panel,"time")==pausedTime,"Map failed to pause simulation");
         tap(panel,KeyEvent.VK_M);
@@ -228,25 +234,93 @@ public final class GameTests {
         tap(panel,KeyEvent.VK_ESCAPE);
         check(field(panel,"mode")==GamePanel.Mode.PAUSED,"Pause failed");
         tap(panel,KeyEvent.VK_ENTER);
+        check(field(panel,"story")==MainStory.BRIEFING,"A fresh game has no first objective");
+        completeElderScene(panel,player);
+        check(log.done(QuestLog.BRIEFING)&&field(panel,"story")==MainStory.RIVER_STONE,"The Elder did not send Agyu to the River Stone");
+        player.arriveAt((MountainRiver.VIEWING_BANK_COL+.5)*World.T,(MountainRiver.VIEWING_BANK_ROW+.5)*World.T,Player.Dir.UP);
+        player.invincible=100;
+        panel.update(.85);tap(panel,KeyEvent.VK_E);
+        check((boolean)field(panel,"readingStone")&&!log.done(QuestLog.STONE),"The River Stone completed before Agyu read it");
+        double readingTime=(double)field(panel,"time");
+        panel.update(.5);
+        check((double)field(panel,"time")==readingTime,"Reading the River Stone advanced the world");
+        render(panel,"build/preview-river-stone.png");
+        tap(panel,KeyEvent.VK_ESCAPE);
+        check(!log.done(QuestLog.STONE),"Closing the River Stone skipped its confirmation");
+        tap(panel,KeyEvent.VK_E);tap(panel,KeyEvent.VK_ENTER);
+        check(log.done(QuestLog.STONE)&&field(panel,"story")==MainStory.BUGTA,"Reading the stone did not start the first boss chapter");
         for(int i=0;i<QuestLog.BOSSES.length;i++){
             String id=QuestLog.BOSSES[i];ArenaBoss boss=(ArenaBoss)enemies.stream().filter(e->e instanceof ArenaBoss&&((ArenaBoss)e).questId().equals(id)).findFirst().orElseThrow();
+            player.arriveAt(TankPortal.entranceX(i),TankPortal.entranceY(i),Player.Dir.UP);
+            panel.update(1d/60);panel.update(1.1);panel.update(1d/60);
+            check(TankPortal.roomIndex(player.x,player.y)==i,"A story portal did not admit Agyu");
+            ArenaBossTests.dismissDialogue(panel);
+            panel.update(1d/60);
+            check(boss.engaged(),"The story boss did not engage inside its hall");
             boss.damage(10000,boss.x,boss.y-20);Fx.clear();panel.update(1d/60);
             check(log.done(id),"Villain defeat did not process its quest");
             check(field(panel,"mode")==GamePanel.Mode.PLAYING&&!log.done("forest"),"Victory interrupted the final conversation");
             ArenaBossTests.dismissDialogue(panel);
             panel.update(1d/60);
-            if(i<2)check(field(panel,"mode")==GamePanel.Mode.PLAYING&&!log.done("forest"),"Victory ignored an undefeated villain");
+            MainStory expected=i==0?MainStory.BAYLAN:i==1?MainStory.BAGANI:MainStory.REPORT;
+            check(field(panel,"story")==expected&&field(panel,"mode")==GamePanel.Mode.PLAYING&&!log.done(QuestLog.ENDING),
+                    "The main task did not follow the first clear");
+            player.arriveAt(TankPortal.ROOMS[i].x(),TankPortal.exitY(i),Player.Dir.DOWN);
+            panel.update(1d/60);panel.update(1.1);
+            check(TankPortal.entranceNear(player.x,player.y,75)==i,"Agyu could not return through a cleared story portal");
         }
-        check(field(panel,"mode")==GamePanel.Mode.VICTORY&&log.done("forest"),"The third villain did not finish the journey automatically");
+        completeElderScene(panel,player);
+        check(field(panel,"mode")==GamePanel.Mode.VICTORY&&log.done(QuestLog.ENDING)&&field(panel,"story")==MainStory.COMPLETE,
+                "The final report did not finish the journey");
         render(panel,"build/preview-victory.png");
         tap(panel,KeyEvent.VK_R);
         check(field(panel,"mode")==GamePanel.Mode.PLAYING,"Victory restart failed");
         player=(Player)field(panel,"player");
         player.damage(100,0,0);Fx.clear();panel.update(1.0/60);
         check(field(panel,"mode")==GamePanel.Mode.DEFEAT,"Death transition failed");
+        mousePanel(panel,java.awt.event.MouseEvent.BUTTON1,true);panel.update(.3);
+        mousePanel(panel,java.awt.event.MouseEvent.BUTTON1,false);
+        check(field(panel,"mode")==GamePanel.Mode.DEFEAT,"Clicking the defeat backdrop activated a choice");
+        render(panel,"build/preview-defeat.png");
         tap(panel,KeyEvent.VK_R);
         check(field(panel,"mode")==GamePanel.Mode.PLAYING&&((QuestLog)field(panel,"quests")).bossesDefeated()==0,"Death restart did not reset quest");
         panel.start();panel.start();panel.stop();
+    }
+
+    private static void testWideDisplay(GamePanel panel)throws Exception{
+        var view=GamePanel.viewport(1920,1080);
+        check(view.sceneWidth()==640&&view.margin()==80&&view.height()==1080&&view.top()==0,
+                "Widescreen viewport did not preserve the original vertical scale");
+        panel.setSize(view.width(),view.height());
+        BufferedImage image=render(panel,"build/preview-fullscreen.png");
+        check(image.getRGB(20,540)!=java.awt.Color.BLACK.getRGB()&&image.getRGB(1900,540)!=java.awt.Color.BLACK.getRGB(),
+                "Fullscreen village still has side bars");
+        int x=(int)((MapScreen.MINI_FRAME.getCenterX()+2*view.margin())*3);
+        int y=(int)(MapScreen.MINI_FRAME.getCenterY()*3);
+        panel.dispatchEvent(new java.awt.event.MouseEvent(panel,java.awt.event.MouseEvent.MOUSE_PRESSED,
+                0,0,x,y,1,false,java.awt.event.MouseEvent.BUTTON1));
+        panel.update(.3);
+        check((boolean)field(panel,"mapOpen"),"The shifted minimap could not be clicked");
+        int closeX=(int)((MapScreen.CLOSE.getCenterX()+view.margin())*3);
+        int closeY=(int)(MapScreen.CLOSE.getCenterY()*3);
+        panel.dispatchEvent(new java.awt.event.MouseEvent(panel,java.awt.event.MouseEvent.MOUSE_PRESSED,
+                0,0,closeX,closeY,1,false,java.awt.event.MouseEvent.BUTTON1));
+        panel.update(.3);
+        check(!(boolean)field(panel,"mapOpen"),"The centered Map close button could not be clicked");
+        panel.setSize(GamePanel.W,GamePanel.H);
+    }
+
+    private static void completeElderScene(GamePanel panel,Player player)throws Exception{
+        Npc elder=(Npc)field(panel,"elder");
+        player.arriveAt(elder.x(),elder.y()+12,Player.Dir.UP);
+        tap(panel,KeyEvent.VK_E);
+        VillageDialogue dialogue=(VillageDialogue)field(panel,"dialogue");
+        check(dialogue.speaker()==elder&&dialogue.choices().contains(VillageDialogue.Choice.STORY),
+                "The Elder did not offer the current story scene");
+        for(int i=0;i<8&&dialogue.open();i++){
+            dialogue.reveal();tap(panel,KeyEvent.VK_E);
+        }
+        check(!dialogue.open(),"The Elder's story scene did not finish");
     }
     // [BLOCK: TEST HELPER] GameTests.testPanelMouse - Handle test panel mouse for GameTests.
     private static void testPanelMouse(GamePanel panel) throws Exception {
@@ -304,10 +378,11 @@ public final class GameTests {
         Field field=target.getClass().getDeclaredField(name);field.setAccessible(true);return field.get(target);
     }
     // [BLOCK: TEST HELPER] GameTests.render - Handle render for GameTests.
-    private static void render(GamePanel panel,String path)throws Exception{
-        BufferedImage image=new BufferedImage(GamePanel.W,GamePanel.H,BufferedImage.TYPE_INT_RGB);
+    private static BufferedImage render(GamePanel panel,String path)throws Exception{
+        BufferedImage image=new BufferedImage(panel.getWidth(),panel.getHeight(),BufferedImage.TYPE_INT_RGB);
         Graphics2D g=image.createGraphics();try{panel.paint(g);}finally{g.dispose();}
         check(ImageIO.write(image,"png",new File(path)),"Could not render preview");
+        return image;
     }
     // [BLOCK: TEST HELPER] GameTests.tap - Handle tap for GameTests.
     private static void tap(GamePanel panel,int code){

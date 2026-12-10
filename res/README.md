@@ -12,7 +12,7 @@
 | Startup, title, and menu artwork | [Title assets](title/) and [title animation loader](../src/rendering/TitleAnimation.java). Intro and menu frames are in `title/intro_frames.zip` and `title/menu_frames.zip`. |
 | Java code for gameplay and rendering | [Java file index](../docs/FILE_INDEX.md) |
 
-player/ holds current movement, guard and combat frames. village/ holds houses, NPCs, foliage, props and terrain. bosses/ holds the encounter atlases for Tank, Mage, Fighter, the Spectral Knight and their effects, alongside earlier boss atlas records. wildlife/ holds boar, wolf and Sigbin atlases, a detailed scare portrait and their source manifests. See ../docs/ASSET_GUIDE.md.
+`player/` holds movement, guard, and combat frames. `village/` holds houses, NPCs, foliage, props, and terrain. `bosses/` holds the current Bugta, Baylan, and Bagani atlases, skill effects, minions, and portal art. `wildlife/` holds boar, wolf, and Sigbin atlases and the Sigbin scare portrait. [Asset and loader index](../docs/ASSET_GUIDE.md)
 
 items/ contains three 32px potion icons, a 22-frame effect atlas, the source-hash manifest and `agyu-weapons.png`. PotionArt caches the consumables; SmithShopArt isolates the supplied Rare/Legendary spear and shield catalog icons at startup.
 

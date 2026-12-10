@@ -95,6 +95,8 @@ abstract class ForestBeast extends Enemy {
                 double dx=player.x-x,dy=player.y-y,length=Math.hypot(dx,dy);
                 if(length<1){dx=direction==Player.Dir.LEFT?-1:direction==Player.Dir.RIGHT?1:0;dy=direction==Player.Dir.UP?-1:direction==Player.Dir.DOWN?1:0;length=1;}
                 aimX=dx/length;aimY=dy/length;face(aimX,aimY);phase=State.WINDUP;clock=0;hit=false;moving=false;
+                if(kind()==WildlifeArt.Kind.BOAR)ForestAudio.play(ForestAudio.Cue.BOAR_ATTACK,x,y,player);
+                else if(kind()==WildlifeArt.Kind.SIGBIN)ForestAudio.play(ForestAudio.Cue.SIGBIN_ATTACK,x,y,player);
             }
             return;
         }
@@ -105,12 +107,7 @@ abstract class ForestBeast extends Enemy {
             case WINDUP->{
                 if(clock>=warningDuration()){
                     phase=State.CHARGE;clock=0;dustTime=0;attackSoundPlayed=false;
-                    ForestAudio.Cue cue=switch(kind()){
-                        case BOAR->ForestAudio.Cue.BOAR_ATTACK;
-                        case SIGBIN->ForestAudio.Cue.SIGBIN_ATTACK;
-                        case WOLF->ForestAudio.Cue.WOLF_JUMP;
-                    };
-                    ForestAudio.play(cue,x,y,player);
+                    if(kind()==WildlifeArt.Kind.WOLF)ForestAudio.play(ForestAudio.Cue.WOLF_JUMP,x,y,player);
                 }
             }
             case CHARGE->{

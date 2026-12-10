@@ -7,7 +7,7 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 
-/** Authored village occupations and small connected patrols, rebuilt for each journey. */
+/** Authored occupations, village-wide errand stops and home assignments. */
 final class NpcPopulation {
     // [BLOCK: FUNCTION] NpcPopulation.NpcPopulation - Prevent instances of this static helper class.
     private NpcPopulation(){}
@@ -15,21 +15,21 @@ final class NpcPopulation {
     static List<Npc> create(World world){
         List<Npc> result=new ArrayList<>();int[][] distance=Pathfinder.distances(world,World.col(World.SPAWN_X),World.row(World.SPAWN_Y));
         add(result,world,distance,"elder","Village Elder",Npc.Role.ELDER,5,World.villageCell(30),World.villageCell(22),List.of(),
-                "Welcome, Agyu. Our homes and gardens shelter a community that cares for the grove.",
-                "Bugta, Baylan and Bagani threaten the forest. Their clearings are marked on your map.");
+                "Come closer, Agyu. I was on the wall when the watchfires went out.",
+                "I can also tell you which forest trails the boars have taken over.");
         add(result,world,distance,"smith","Village Smith",Npc.Role.SMITH,2,World.villageCell(24),World.villageCell(22),List.of(),
-                "Welcome to the forge, Agyu. I've got spear and shield upgrades if you've saved some coins.",
-                "A steady grip beats a hurried swing. Tap your attack to link each spear movement.");
+                "The road’s been quiet all morning. Let me look over your spear and shield before you leave.",
+                "Tap again before a spear strike ends to keep the combo going.");
         add(result,world,distance,"weaver","Village Weaver",Npc.Role.WEAVER,1,World.villageCell(35),World.villageCell(22),List.of(),
-                "I am weaving cloth for the market. These colors are part of our village's everyday life.",
-                "Look closely at each strand. Patience makes a strong weave, just as practice makes a strong fighter.");
+                "I'm mending the watchkeepers' cloaks. They leave before dark and come back with dew on every seam.",
+                "The smith takes my spare cord for his spear grips. A good binding holds even in the rain.");
         add(result,world,distance,"vendor","Produce Vendor",Npc.Role.VENDOR,4,World.villageCell(24),World.villageCell(31),List.of(),
-                "Bananas, roots and grain from the gardens! The market keeps our neighbors supplied.",
-                "Keep potions on your hotbar. Green heals, orange restores energy and blue protects you.");
+                "Bananas and grain from our gardens. I put a basket aside for the guards before the market opens.",
+                "Keep a potion close on the road. Green mends wounds, orange restores energy, and blue helps take a hit.");
         Point shore=findFishingBank(world);
         add(result,world,distance,"fisher","River Fisher",Npc.Role.FISHER,3,shore.x,shore.y,List.of(),
-                "The river runs through our village. Please use the bridges and keep its banks clear.",
-                "I wait for the line to settle. Listen to the water while I work.");
+                "The current used to spill over the low bank. It runs harder against the village walls now.",
+                "Follow the river east if you're looking for the falls. The dry bank is on this side of the water.");
         add(result,world,distance,"farmer","Garden Tender",Npc.Role.FARMER,0,World.villageCell(6),World.villageCell(11),List.of(),
                 "Our garden grows food for the village. Please leave room for the seedlings.");
         walker(result,world,distance,"neighbor-west","Village Neighbor",0,new Point(World.villageCell(14),World.villageCell(16)),new Point(World.villageCell(14),World.villageCell(19)),
@@ -46,14 +46,28 @@ final class NpcPopulation {
                 "The bridges lead back to the main square.");
         List<World.Building> homes=new ArrayList<>();
         for(World.Building house:world.buildings)
-            if(VillageRoute.access(world,house.doorX(),house.y+8,8,5,distance)!=null)homes.add(house);
-        for(Npc npc:result){
+            if(house!=world.home.house&&VillageRoute.access(world,house.doorX(),house.y+8,8,5,distance,true)!=null)homes.add(house);
+        List<VillageRoute.Spot> districts=List.of(
+                district(world,distance,14,13),district(world,distance,29,13),district(world,distance,52,13),
+                district(world,distance,14,24),district(world,distance,52,24),district(world,distance,28,39),
+                district(world,distance,14,44),district(world,distance,29,44),district(world,distance,52,44));
+        for(int i=0;i<result.size();i++){
+            Npc npc=result.get(i);
             World.Building home=homes.stream().min(Comparator.comparingDouble(
                     house->Math.hypot(house.doorX()-npc.x(),house.y-npc.y()))).orElseThrow();
             homes.remove(home);
             npc.assignHome(home);
+            List<VillageRoute.Spot> destinations=new ArrayList<>();
+            for(int offset=0;offset<districts.size();offset++){
+                VillageRoute.Spot stop=districts.get((i*2+offset)%districts.size());
+                if(stop.distance(npc.x(),npc.y())>=10*World.T)destinations.add(stop);
+            }
+            npc.assignDayTrips(destinations,(npc.role()==Npc.Role.VILLAGER?9:20)+(i%6)*2.8);
         }
         return result;
+    }
+    private static VillageRoute.Spot district(World world,int[][] reachable,int localCol,int localRow){
+        return VillageRoute.Spot.center(nearest(world,reachable,World.villageCell(localCol),World.villageCell(localRow)));
     }
     // [BLOCK: FUNCTION] NpcPopulation.findFishingBank - Handle find fishing bank for NpcPopulation.
     private static Point findFishingBank(World world){

@@ -8,9 +8,9 @@ import java.awt.image.BufferedImage;
 final class HotbarHud {
     static final int CELL=32,GAP=3,WIDTH=Hotbar.SIZE*CELL+(Hotbar.SIZE-1)*GAP;
     private static final Font SMALL=new Font("Monospaced",Font.BOLD,8),LABEL=new Font("Monospaced",Font.BOLD,9);
-    private static final Color INK=new Color(0x10191C),RIM=new Color(0x756851),GOLD=new Color(0xF4D08A),TEXT=new Color(0xFAEBCF),
-        PANEL=new Color(13,21,23,225),FACE=new Color(0x293735),EMPTY=new Color(0x202D2C),SELECTED=new Color(0x3B4336),
-        EDGE=new Color(0x49564B),DIM=new Color(0xA6B09E),MISSING=new Color(0xA18B7C),KEY=new Color(14,21,23,225);
+    private static final Color INK=UiTheme.INK,RIM=UiTheme.BRASS,GOLD=UiTheme.GOLD,TEXT=UiTheme.CREAM,
+        PANEL=UiTheme.shade(225),FACE=UiTheme.FACE,EMPTY=UiTheme.WELL,SELECTED=UiTheme.PANEL_LIGHT,
+        EDGE=UiTheme.BRASS_DARK,DIM=UiTheme.MUTED,MISSING=UiTheme.DISABLED,KEY=UiTheme.shade(225);
     private static final Color[] TINTS={new Color(0x8DE148),new Color(0xFFBE49),new Color(0x6DD7FF)};
     // [BLOCK: STATIC HUD] HotbarHud.HotbarHud - Prevent instances of the shared item dock renderer.
     private HotbarHud(){}

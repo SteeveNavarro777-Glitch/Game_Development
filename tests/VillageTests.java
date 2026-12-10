@@ -10,12 +10,15 @@ import java.awt.Graphics2D;
 import java.awt.Rectangle;
 import java.awt.Stroke;
 import java.awt.event.KeyEvent;
+import java.awt.event.MouseEvent;
 import java.awt.geom.AffineTransform;
 import java.awt.geom.Rectangle2D;
 import java.awt.image.BufferedImage;
 import java.io.File;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashSet;
@@ -37,7 +40,7 @@ public final class VillageTests {
     // [BLOCK: TEST HELPER] VillageTests.run - Handle run for VillageTests.
     static int run()throws Exception{
         checks=0;World world=new World(7);
-        houseChecks(world);mapChecks(world);panelChecks();previews(world);Fx.clear();return checks;
+        houseChecks(world);mapChecks(world);panelChecks();homeChecks();previews(world);Fx.clear();return checks;
     }
     // [BLOCK: TEST HELPER] VillageTests.houseChecks - Handle house checks for VillageTests.
     private static void houseChecks(World world){
@@ -122,8 +125,92 @@ public final class VillageTests {
         press(panel.keys,KeyEvent.VK_J);panel.update(1.0/60);panel.keys.clear();
         BufferedImage combo=drawPrivate(panel,"drawHud");
         check(actor.comboStep()>0&&sameRegion(hud,combo,372,26,96,72),"Combo overlaps minimap");
-        check(greenBounds(drawPrivate(panel,"drawMap"),80,72,320,240)!=null,"Full map arrow missing");
+        int mapX=MapScreen.MINI.x+20,mapY=MapScreen.MINI.y+20;
+        double elapsed=world.dayNight.elapsed();int comboStep=actor.comboStep();
+        click(panel,mapX,mapY);panel.update(1.0/60);
+        check((boolean)field(panel,"mapOpen")&&world.dayNight.elapsed()==elapsed
+                &&actor.comboStep()==comboStep,"Clicking the minimap advanced play or triggered combat");
+        double progress=(double)field(panel,"mapZoom");
+        check(progress>0&&progress<1&&!MapScreen.mapBounds(progress).equals(MapScreen.FULL),
+                "Map opened without the zoom transition");
+        panel.update(.3);
+        Rectangle atlas=MapScreen.FULL;
+        check(greenBounds(drawPrivate(panel,"drawMap"),atlas.x,atlas.y,atlas.width,atlas.height)!=null,"Full map arrow missing");
+        check(ImageIO.write(drawPrivate(panel,"drawMap"),"png",new File("build/preview-map-atlas.png")),"Map preview failed");
+        click(panel,MapScreen.CLOSE.x+8,MapScreen.CLOSE.y+8);panel.update(1.0/60);
+        check(!(boolean)field(panel,"mapOpen")&&(double)field(panel,"mapZoom")<1,"Map close button did not begin the reverse zoom");
         Fx.clear();
+    }
+
+    private static void homeChecks()throws Exception{
+        Path save=Files.createTempFile(Path.of("build"),"agyu-home-", ".save");
+        Files.delete(save);
+        try{
+            GamePanel panel=new GamePanel(null,save);
+            panel.setSize(GamePanel.W,GamePanel.H);
+            TitleMenuTests.startGame(panel);
+            World world=(World)field(panel,"world");
+            Player player=(Player)field(panel,"player");
+            AgyuHome home=world.home;
+            World.Building house=home.house;
+            player.arriveAt(house.doorX(),house.y+13,Player.Dir.UP);
+            check(!world.blocked(player.feetBox())&&home.byEntrance(player),"Home door has no safe approach");
+            check(VillageRoute.access(world,player.x,player.y,10,6,
+                    Pathfinder.distances(world,World.col(World.SPAWN_X),World.row(World.SPAWN_Y)))!=null,
+                    "Home door is disconnected from the village");
+            check(((List<?>)field(panel,"npcs")).stream().map(Npc.class::cast).noneMatch(npc->npc.home()==house),
+                    "A villager shares Agyu's house");
+            tap(panel,KeyEvent.VK_E);
+            check(home.crossing()&&!AgyuHome.contains(player.x,player.y),"Door did not begin opening");
+            panel.update(.35);
+            check(AgyuHome.contains(player.x,player.y)&&!world.blocked(player.feetBox()),"Agyu arrived outside the walkable room");
+            panel.update(.4);
+            press(panel.keys,KeyEvent.VK_W);
+            double startY=player.y;
+            for(int i=0;i<16;i++)panel.update(1.0/60);
+            panel.keys.clear();
+            check(player.y<startY-10,"Movement inside the house is clamped to the overworld");
+            player.arriveAt(AgyuHome.LEFT+122,AgyuHome.TOP+199,Player.Dir.UP);
+            check(home.byBed(player)&&!world.blocked(player.feetBox()),"Bed is unreachable");
+            check(world.blocked(new Rectangle2D.Double(AgyuHome.LEFT+120,AgyuHome.TOP+145,10,6)),
+                    "The mattress has no collision");
+            BufferedImage image=new BufferedImage(GamePanel.W,GamePanel.H,BufferedImage.TYPE_INT_RGB);
+            Graphics2D g=image.createGraphics();try{panel.paint(g);}finally{g.dispose();}
+            check(ImageIO.write(image,"png",new File("build/preview-agyu-home.png")),"Home preview failed");
+            tap(panel,KeyEvent.VK_E);
+            check(!(boolean)field(panel,"resting"),"Daytime rest advanced the village clock");
+            world.dayNight.update(DayNightCycle.PHASE_SECONDS);
+            player.damage(2,player.x,player.y);Fx.clear();
+            player.invincible=0;
+            for(int i=0;i<35;i++)panel.update(1.0/60);
+            ((EnergyMeter)field(player,"energy")).spend(40);
+            check(player.health()<player.maxHealth()&&home.byBed(player),"Rest fixture failed to position an injured player at the bed");
+            tap(panel,KeyEvent.VK_E);
+            check((boolean)field(panel,"resting"),"Using the bed at night did not start sleep");
+            for(int i=0;i<180&&(boolean)field(panel,"resting");i++)panel.update(1.0/60);
+            check(!world.dayNight.night()&&world.dayNight.number()==2&&world.dayNight.phaseSeconds()<.01,
+                    "Rest did not end at dawn");
+            check(player.health()==player.maxHealth()&&player.energy()==player.maxEnergy(),"Rest did not restore health and energy");
+            check(((VillageWatch)field(panel,"villageWatch")).nextRaidNight()==2,"Rest skipped the scheduled nightly raid");
+            tap(panel,KeyEvent.VK_ESCAPE);tap(panel,KeyEvent.VK_T);
+            GamePanel resumed=new GamePanel(null,save);
+            TitleMenuTests.startGame(resumed);
+            Player restored=(Player)field(resumed,"player");
+            World restoredWorld=(World)field(resumed,"world");
+            check(AgyuHome.contains(restored.x,restored.y)&&restoredWorld.dayNight.number()==2,"Continue lost the indoor dawn checkpoint");
+            restored.arriveAt(AgyuHome.LEFT+240,AgyuHome.TOP+278,Player.Dir.DOWN);
+            tap(resumed,KeyEvent.VK_E);resumed.update(.75);
+            check(restoredWorld.home.byEntrance(restored)&&!restoredWorld.blocked(restored.feetBox()),"Leaving the house did not return to its doorstep");
+        }finally{Files.deleteIfExists(save);}
+    }
+
+    private static void click(GamePanel panel,int x,int y){
+        panel.dispatchEvent(new MouseEvent(panel,MouseEvent.MOUSE_PRESSED,0,0,x*GamePanel.SCALE,y*GamePanel.SCALE,1,false,MouseEvent.BUTTON1));
+        panel.dispatchEvent(new MouseEvent(panel,MouseEvent.MOUSE_RELEASED,0,0,x*GamePanel.SCALE,y*GamePanel.SCALE,1,false,MouseEvent.BUTTON1));
+    }
+
+    private static void tap(GamePanel panel,int key){
+        press(panel.keys,key);panel.update(1.0/60);panel.keys.keyReleased(new KeyEvent(SOURCE,KeyEvent.KEY_RELEASED,0,0,key,KeyEvent.CHAR_UNDEFINED));
     }
     // [BLOCK: TEST HELPER] VillageTests.previews - Handle previews for VillageTests.
     private static void previews(World world)throws Exception{

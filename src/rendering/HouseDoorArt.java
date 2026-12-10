@@ -8,7 +8,7 @@ final class HouseDoorArt {
         {103, 134, 18, 31}, {104, 138, 15, 28}, {120, 137, 16, 27}, {103, 140, 24, 23},
         {87, 155, 17, 24}, {99, 146, 22, 23}, {96, 150, 29, 42}, {63, 156, 20, 36}
     };
-    private static final int STEPS = 4;
+    private static final int STEPS = 6;
     final int x, y, width, height;
     private final BufferedImage[] frames = new BufferedImage[STEPS];
 

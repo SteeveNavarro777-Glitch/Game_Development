@@ -90,7 +90,10 @@ final class TitleMenuTests {
             player.equipGear(8,Inventory.Item.SHIELD,EquipmentLoadout.Level.RARE);
             player.hotbar().select(8);
             player.inventory().add(Inventory.Item.HEALTH_POTION,5);
+            quests.finish(QuestLog.BRIEFING);quests.finish(QuestLog.STONE);
             quests.finish(QuestLog.BOSSES[0]);
+            quests.record("Renew the grove pact - complete.");
+            quests.record("Agyu visited the Lost Grove.");
             forest.territories().get(0).restore(new TerritoryEncounter.Checkpoint(0,1),world,enemies,true);
             tasks.accept(SideQuests.Task.SAFE_ROADS);
             tasks.recordDefeat(new WildBoar(player.x+128,player.y+128,-1));
@@ -134,12 +137,39 @@ final class TitleMenuTests {
             check(((QuestLog)read(relaunched,"quests")).done(QuestLog.BOSSES[0])
                     &&((List<Enemy>)read(relaunched,"enemies")).stream().filter(ArenaBoss.class::isInstance).count()==2,
                     "Continue respawned a defeated boss");
+            check(read(relaunched,"story")==MainStory.BAYLAN,"Continue lost the current story chapter");
+            List<String> journal=((QuestLog)read(relaunched,"quests")).history();
+            check(journal.contains("Renew the "+MainStory.PACT_NAME+" - complete.")
+                    &&journal.contains("Agyu visited the forest."),"Continue kept the retired region wording");
             check(((SideQuests)read(relaunched,"sideQuests")).summary(SideQuests.Task.SAFE_ROADS).endsWith("1/3"),
                     "Continue lost side quest progress");
             check(((List<CoinDrop>)read(relaunched,"coinDrops")).stream().mapToInt(CoinDrop::value).sum()==11,
                     "Continue lost uncollected coins");
 
             relaunched.setSize(GamePanel.W,GamePanel.H);
+            int savedCoins=restored.coins();
+            restored.addCoins(5);
+            restored.damage(100,restored.x,restored.y);Fx.clear();relaunched.update(1.0/60);
+            relaunched.update(.3);
+            previewPanel(relaunched,"defeat-with-save");
+            DefeatScreen defeat=(DefeatScreen)read(relaunched,"defeatScreen");
+            var mainMenu=defeat.bounds(2);
+            click(relaunched,(int)mainMenu.getCenterX(),(int)mainMenu.getCenterY());
+            check(read(relaunched,"mode")==GamePanel.Mode.TITLE&&JourneySave.read(save).hero().coins()==savedCoins,
+                    "Leaving defeat overwrote the last save or failed to open the title");
+            startGame(relaunched);
+            restored=(Player)read(relaunched,"player");
+            check(restored.alive()&&restored.coins()==savedCoins,"Continue picked up the defeated run instead of the save");
+
+            restored.addCoins(5);
+            restored.damage(100,restored.x,restored.y);Fx.clear();relaunched.update(1.0/60);
+            tap(relaunched,KeyEvent.VK_ENTER);
+            check(read(relaunched,"mode")==GamePanel.Mode.TITLE,"Load Last Save bypassed the loading screen");
+            relaunched.update(TitleMenu.LOADING_SECONDS);
+            restored=(Player)read(relaunched,"player");
+            check(restored.alive()&&restored.x==x&&restored.y==y&&restored.coins()==savedCoins
+                    &&read(relaunched,"story")==MainStory.BAYLAN,"Load Last Save failed to restore the checkpoint");
+
             tap(relaunched,KeyEvent.VK_ESCAPE);
             clickPause(relaunched,1);
             tap(relaunched,KeyEvent.VK_LEFT);

@@ -150,6 +150,19 @@ public final class JumpTests {
         actor = player(); airKeys = new KeyHandler();
         press(airKeys, KeyEvent.VK_SPACE); mouse(airKeys, MouseEvent.BUTTON3, true); step(actor, airKeys, world);
         check(!actor.airborne() && actor.state == Player.State.GUARD, "Simultaneous Space and shield lost guard priority");
+        for (boolean blocking : new boolean[]{false, true}) {
+            actor = player(); airKeys = new KeyHandler(); press(airKeys, KeyEvent.VK_SPACE);
+            step(actor, airKeys, world);
+            for (int i = 0; i < 28; i++) step(actor, airKeys, world);
+            release(airKeys, KeyEvent.VK_SPACE); press(airKeys, KeyEvent.VK_SPACE);
+            step(actor, airKeys, world);
+            if (blocking) mouse(airKeys, MouseEvent.BUTTON3, true);
+            for (int i = 0; i < 12; i++) step(actor, airKeys, world);
+            check(blocking ? !actor.airborne() && actor.state == Player.State.GUARD
+                    : actor.airborne() && actor.jumpHeight() > 0, "Late jump input was lost or overrode guard");
+            for (int i = 0; i < 50; i++) step(actor, airKeys, world);
+            check(!actor.airborne(), "A buffered jump repeated");
+        }
         for (boolean lethal : new boolean[]{false, true}) {
             actor = player(); airKeys = new KeyHandler(); press(airKeys, KeyEvent.VK_SPACE);
             step(actor, airKeys, world);
@@ -207,11 +220,17 @@ public final class JumpTests {
         panel = new GamePanel(); panel.setSize(GamePanel.W, GamePanel.H); TitleMenuTests.startGame(panel);
         actor = (Player) field(panel, "player");
         QuestLog log = (QuestLog) field(panel, "quests");
-        for(String boss:QuestLog.BOSSES)log.finish(boss); tap(panel, KeyEvent.VK_SPACE);
-        check(field(panel, "mode") == GamePanel.Mode.PLAYING && !log.done("forest"), "Automatic boss victory froze an airborne pose");
+        log.finish(QuestLog.BRIEFING);log.finish(QuestLog.STONE);
+        for(String boss:QuestLog.BOSSES)log.finish(boss);
+        Npc elder=(Npc)field(panel,"elder");
+        actor.arriveAt(elder.x(),elder.y()+12,Player.Dir.UP);
+        tap(panel, KeyEvent.VK_SPACE);tap(panel,KeyEvent.VK_E);
+        VillageDialogue dialogue=(VillageDialogue)field(panel,"dialogue");
+        check(actor.airborne()&&!dialogue.open()&&!log.done(QuestLog.ENDING),"The Elder accepted a report before Agyu landed");
         for (int i = 0; i < 40; i++) panel.update(DT);
         tap(panel, KeyEvent.VK_E);
-        check(field(panel, "mode") == GamePanel.Mode.VICTORY && !actor.airborne(), "Automatic boss victory did not wait for landing");
+        check(dialogue.open()&&dialogue.choices().contains(VillageDialogue.Choice.STORY)&&!actor.airborne(),
+                "Agyu could not report after landing");
     }
     // [BLOCK: TEST HELPER] JumpTests.preview - Handle preview for JumpTests.
     private static void preview() throws Exception {

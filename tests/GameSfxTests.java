@@ -23,14 +23,23 @@ final class GameSfxTests {
         for (GameSfx.Bed bed : GameSfx.Bed.values()) {
             short[] loop = bank.get(bed.id);
             require(loop != null && loop.length >= GameSfx.SAMPLE_RATE * 8, "Missing ambience " + bed.id);
-            int localStep = 0;
-            for (int i = 1; i <= 200; i++) {
-                localStep = Math.max(localStep, Math.abs(loop[i] - loop[i - 1]));
-                localStep = Math.max(localStep, Math.abs(loop[loop.length - i] - loop[loop.length - i - 1]));
-            }
-            require(Math.abs(loop[0] - loop[loop.length - 1]) <= localStep, "Discontinuous loop " + bed.id);
+            int restart = GameSfx.smoothLoop(loop);
+            require(restart > 0 && loop[loop.length - 1] == loop[restart - 1],
+                    "Crossfade does not rejoin its original waveform " + bed.id);
             checks += 2;
         }
+        require(GameSfx.edgeGain(0, 2048) == 0 && GameSfx.edgeGain(2047, 2048) == 0
+                && GameSfx.edgeGain(1024, 2048) == 1, "Sound edges did not taper to silence");
+        require(GameSfx.limit(14000) == 14000 && GameSfx.limit(70000) > 25000
+                && GameSfx.limit(70000) < Short.MAX_VALUE && GameSfx.limit(-70000) == -GameSfx.limit(70000),
+                "Overlapping sounds clipped or changed ordinary levels");
+        require(bank.containsKey("title_click") && bank.get(ForestAudio.Cue.WOLF_JUMP.id).length > 25000,
+                "Menu and wildlife did not preload in the action mixer");
+        short[] entrance = bank.get("startup_logo");
+        require(entrance != null && entrance.length > GameSfx.SAMPLE_RATE
+                && entrance.length < GameSfx.SAMPLE_RATE * LogoSplash.DURATION,
+                "The logo sting did not finish before the loading screen");
+        checks += 4;
         Set<Integer> footsteps = new HashSet<>();
         for (String terrain : new String[]{"grass", "dirt", "stone", "wood"}) {
             checks += requireVariants(bank, footsteps, "agyu_walk_" + terrain, 4);

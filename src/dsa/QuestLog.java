@@ -13,6 +13,9 @@ import java.util.Set;
 public final class QuestLog {
     public static final String[] BOSSES = java.util.Arrays.stream(BossIdentity.values())
             .map(boss -> boss.questId).toArray(String[]::new);
+    static final String BRIEFING="elder-briefing", STONE="river-stone", ENDING="forest";
+    private static final int ENDING_BIT=1<<3;
+    static final int LEGACY_MASK=15, ALL_MASK=63;
     // [SECTION: DSA - DIRECTED PREREQUISITE GRAPH] Each quest stores its incoming requirements.
     private static final class Quest {
         final String label;
@@ -34,8 +37,12 @@ public final class QuestLog {
         for (BossIdentity boss : BossIdentity.values()) {
             quests.put(boss.questId, new Quest("Defeat " + boss.name()));
         }
-        quests.put("forest", new Quest("Protect the forest", BOSSES));
-        record("Enter the three forest portals to face BUGTA, BAYLAN and BAGANI.");
+        // Keep the first four saved bits stable for journeys made before the story update.
+        quests.put(ENDING, new Quest("Renew the " + MainStory.PACT_NAME, BRIEFING, STONE,
+                BossIdentity.BUGTA.questId, BossIdentity.BAYLAN.questId, BossIdentity.BAGANI.questId));
+        quests.put(BRIEFING, new Quest("Hear the Elder's account"));
+        quests.put(STONE, new Quest("Read the River Stone", BRIEFING));
+        record("The Elder is waiting in the village square.");
     }
     // [BLOCK: DSA: PREREQUISITE GRAPH] QuestLog.ready - Check that every required quest is complete before unlocking a quest.
     public boolean ready(String id) {
@@ -74,8 +81,16 @@ public final class QuestLog {
     void restore(int mask,List<String> entries){
         complete.clear();
         int index=0;
-        for(String id:quests.keySet()){if((mask&(1<<index))!=0)finish(id);index++;}
+        for(String id:quests.keySet()){
+            if(!id.equals(ENDING)&&(mask&(1<<index))!=0)finish(id);
+            index++;
+        }
+        if((mask&ENDING_BIT)!=0)finish(ENDING);
         journal.clear();
         journal.addAll(entries);
+    }
+
+    static int migrateLegacyMask(int mask){
+        return (mask&ENDING_BIT)!=0?mask|(ALL_MASK^LEGACY_MASK):mask;
     }
 }

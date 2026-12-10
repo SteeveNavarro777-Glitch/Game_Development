@@ -81,6 +81,7 @@ final class TankPortal {
     }
 
     static double cameraX(int room,double x,int width){
+        if(width>=HALL_WIDTH)return ROOMS[room].x()-width*.5;
         return Math.max(left(room),Math.min(x-width*.5,left(room)+HALL_WIDTH-width));
     }
 

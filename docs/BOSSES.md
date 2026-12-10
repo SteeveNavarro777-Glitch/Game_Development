@@ -6,7 +6,9 @@
 | 2 | Baylan | Pulangi Lantern Fen | Hovering lantern caster with projectile fans, spiraling volleys, a sweeping ray and a radial barrage |
 | 3 | Bagani | Kalatungan Emberfield | Sword combos, charges, traveling fire crescents, a whirl and a burning form |
 
-M shows the forest portals, N points toward the nearest objective, and Tab tracks first clears. Walk into a portal to reach its arena. The return portal opens after the fight.
+Difficulty increases in arena order. Bugta has 96 health and punishes attacks against his shield. Baylan has 112 health, moves faster, and uses overlapping volleys to control the arena. Bagani has 138 health, closes distance fastest, and speeds up further after igniting. Existing saves keep each boss's percentage of health under the new values.
+
+M shows the forest portals, N points toward the current story task, and Tab tracks first clears. Walk into a portal to reach its arena. The return portal opens after the fight.
 
 | Territory | Minions in shrine rematches |
 | --- | --- |
@@ -20,11 +22,11 @@ Watch the ground warnings and attack windups. Face incoming strikes or projectil
 
 In a rematch, the boss marks a summoning circle during a break between attacks after reaching half health. Agyu can fight the temporary minion, which vanishes when its time runs out or the fight ends. Each recall rotates to the next minion for that territory.
 
-Circle behind Bugta to get around his guard. Bugta opens with hammer waves and fissures before adding rushes and falling boulders. Baylan alternates aimed fans and spiraling volleys before unlocking her ray. Bagani ignites at 60% health, and his charge follows the marked lane until it meets solid scenery. Each boss unlocks an ultimate attack at low health.
+Circle behind Bugta to get around his guard. Bugta opens with hammer waves and fissures, rushes when Agyu keeps his distance, and calls down boulders later in the fight. Baylan glides sideways between casts and locks her aim before releasing a volley or sweeping her ray. Bagani ignites at 60% health, advances between sword swings, then uses a double charge followed by a fiery slam at low health. Each charge follows its marked direction until it meets solid scenery. Each boss unlocks an ultimate at low health.
 
 Agyu speaks with each boss at the start of the fight, when the boss reaches half health, and after the fight. Combat pauses during each exchange. Press E or Enter to advance, click the dialogue buttons, or press Esc to skip the exchange.
 
-After a boss's defeat animation ends, press E beside the central shrine to recall it at full health. The first clear records the quest and awards loot. Rematches leave first-clear progress intact. Victory follows the last original conversation once Agyu is grounded and has finished any dash. Press Enter on the victory screen to keep exploring, or R to start a fresh journey.
+After a boss's defeat animation ends, press E beside the central shrine to recall it at full health. The first clear records the quest and awards loot. Rematches leave first-clear progress intact. After the first clears, report to the Village Elder to finish the story. Press Enter on the victory screen to keep exploring or R to start a fresh journey.
 
 The supplied sprites animate movement, spellcasting, hammer swings, sword combos and defeats. Attack effects share the same simulation timers as their impacts. See [BOSS_SPRITES.md](BOSS_SPRITES.md) for the atlas mapping and regeneration command.
 

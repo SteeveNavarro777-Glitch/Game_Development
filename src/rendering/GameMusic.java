@@ -5,7 +5,6 @@ import javax.sound.sampled.AudioFormat;
 import javax.sound.sampled.AudioInputStream;
 import javax.sound.sampled.AudioSystem;
 import javax.sound.sampled.DataLine;
-import javax.sound.sampled.FloatControl;
 import javax.sound.sampled.LineUnavailableException;
 import javax.sound.sampled.SourceDataLine;
 import javax.sound.sampled.UnsupportedAudioFileException;
@@ -81,7 +80,7 @@ final class GameMusic implements AutoCloseable {
         Track track = selection.track();
         SourceDataLine output = null;
         float trackGain = (float) Math.pow(10, track.gain / 20.0);
-        float gain = trackGain * settings.musicGain();
+        float gain = 0;
         try {
             while (requested == selection) {
                 try (BufferedInputStream raw = new BufferedInputStream(Assets.openResource(track.path));
@@ -91,19 +90,24 @@ final class GameMusic implements AutoCloseable {
                             || format.getSampleSizeInBits() != 16 || format.isBigEndian()) return;
                     if (output == null) {
                         output = (SourceDataLine) AudioSystem.getLine(new DataLine.Info(SourceDataLine.class, format));
-                        int capacity = (int) (format.getFrameRate() / 12) * format.getFrameSize();
+                        int capacity = (int) (format.getFrameRate() * .045) * format.getFrameSize();
                         output.open(format, capacity);
                         output.start();
                     }
                     int length = buffer.length - buffer.length % format.getFrameSize();
                     int count;
                     boolean played = false;
-                    while (requested == selection && (count = wav.read(buffer, 0, length)) > 0) {
-                        if (requested != selection) break;
-                        float target = trackGain * settings.musicGain();
+                    while ((count = wav.read(buffer, 0, length)) > 0) {
+                        if (closed) return;
+                        boolean leaving = requested != selection;
+                        float target = leaving ? 0 : trackGain * settings.musicGain();
                         scalePcm(buffer, count, format.getFrameSize(), gain, target);
                         gain = target;
                         output.write(buffer, 0, count);
+                        if (leaving) {
+                            output.drain();
+                            return;
+                        }
                         played = true;
                     }
                     if (!played) break;
@@ -134,9 +138,4 @@ final class GameMusic implements AutoCloseable {
         }
     }
 
-    static void setGain(DataLine line, float gain) {
-        if (!line.isControlSupported(FloatControl.Type.MASTER_GAIN)) return;
-        FloatControl volume = (FloatControl) line.getControl(FloatControl.Type.MASTER_GAIN);
-        volume.setValue(Math.max(volume.getMinimum(), Math.min(gain, volume.getMaximum())));
-    }
 }

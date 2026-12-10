@@ -49,9 +49,11 @@ public final class WildlifeTests {
         director.update(200,player,enemies);check(enemies.isEmpty(),"A rare predator spawned during the day");world.dayNight.update(DayNightCycle.PHASE_SECONDS);
         for(int night=1;night<=6;night++){
             director.update(DT,player,enemies);int allowance=director.wolfLimit();check(allowance>=2&&allowance<=3&&director.wolvesSpawned()==0,"New night did not reset a bounded quota");
-            world.dayNight.update(11);director.update(11,player,enemies);check(director.wolvesSpawned()==0,"Wolves spawn immediately at nightfall");
+            double early=DayNightCycle.PHASE_SECONDS/15-1;
+            world.dayNight.update(early);director.update(early,player,enemies);check(director.wolvesSpawned()==0,"Wolves spawn immediately at nightfall");
             for(int spawn=0;spawn<allowance;spawn++){
-                double target=12+spawn*60;world.dayNight.update(target-world.dayNight.phaseSeconds());director.update(DT,player,enemies);
+                double target=DayNightCycle.PHASE_SECONDS*(1+5*spawn)/15;
+                world.dayNight.update(target-world.dayNight.phaseSeconds());director.update(DT,player,enemies);
                 check(director.wolvesSpawned()==spawn+1,"Scheduled night wolf failed to spawn");
                 Enemy newest=enemies.get(enemies.size()-1);check(newest instanceof Wolf&&newest.nightEmpowered()&&world.forest.contains(newest.x,newest.y)&&!world.blocked(newest.feetBox()),"Wolf spawn is indoor, blocked or not night-powered");
                 check(Math.hypot(player.x-newest.x,player.y-newest.y)>350,"Wolf appeared on screen beside Agyu");

@@ -2,7 +2,6 @@ import java.awt.Color;
 import java.awt.Font;
 import java.awt.GradientPaint;
 import java.awt.Graphics2D;
-import java.awt.Polygon;
 import java.awt.Rectangle;
 import java.awt.RenderingHints;
 import java.awt.image.BufferedImage;
@@ -22,8 +21,7 @@ final class AudioOptions {
     private static final Rectangle TOGGLE = new Rectangle(263, 209, 90, 28);
     private static final Rectangle RETURN = new Rectangle(150, 275, 180, 33);
     private static final Rectangle EXIT = new Rectangle(386, 53, 25, 25);
-    private static final Color GOLD = new Color(0xFFCF79), CREAM = new Color(0xFFF0D1);
-    private static final Color FAINT = new Color(0xD1AE82);
+    private static final Color GOLD=UiTheme.GOLD,CREAM=UiTheme.CREAM,FAINT=UiTheme.MUTED;
     private static final Font HEADER = new Font(Font.SERIF, Font.BOLD, 29);
     private static final Font LABEL = new Font(Font.SERIF, Font.BOLD, 15);
     private static final Font VALUE = new Font(Font.MONOSPACED, Font.BOLD, 12);
@@ -124,7 +122,8 @@ final class AudioOptions {
             text(g, LABELS[EFFECTS], 87, 229, LABEL, CREAM);
             button(g, TOGGLE, settings.effects() ? "ON" : "OFF", selected == EFFECTS || hovered == EFFECTS);
             button(g, RETURN, paused ? "Back to Game" : "Back to Menu", selected == BACK || hovered == BACK);
-            frame(g, EXIT, 5, hovered == CLOSE ? 0xB75239 : 0x7F382A, 0x51231E, 0xE6AE66);
+            UiTheme.frame(g,EXIT,5,hovered==CLOSE?UiTheme.WALNUT_LIGHT:UiTheme.WALNUT,
+                    UiTheme.WALNUT_DARK,hovered==CLOSE?GOLD:UiTheme.BRASS);
             centered(g, "×", EXIT.x + EXIT.width / 2, EXIT.y + 18, LABEL, CREAM);
             centered(g, "↑ ↓ Select     ← → Adjust     Esc Back", 240, 330, SMALL, CREAM);
         } finally {
@@ -137,13 +136,13 @@ final class AudioOptions {
         boolean focus = selected == index || hovered == index || dragging == index;
         text(g, LABELS[index], 87, y + 5, LABEL, focus ? GOLD : CREAM);
         Rectangle groove = new Rectangle(TRACK_X - 2, y - 5, TRACK_W + 4, 10);
-        frame(g, groove, 3, 0x211513, 0x39261F, focus ? 0xDFAA63 : 0x876045);
+        UiTheme.frame(g,groove,3,UiTheme.INK,UiTheme.WELL,focus?GOLD:UiTheme.BRASS);
         int travel = Math.round(TRACK_W * value(index) / 100f);
-        g.setPaint(new GradientPaint(0, y - 3, new Color(0xE8AC5A), 0, y + 4, new Color(0x9E562F)));
+        g.setPaint(new GradientPaint(0,y-3,GOLD,0,y+4,UiTheme.BRASS));
         g.fillRect(TRACK_X, y - 3, travel, 7);
         Rectangle thumb = new Rectangle(TRACK_X + travel - 6, y - 10, 12, 20);
-        frame(g, thumb, 3, focus ? 0xFFD99A : 0xCD9960, 0x845034, 0x4D281C);
-        g.setColor(new Color(0x774832));
+        UiTheme.frame(g,thumb,3,focus?CREAM:GOLD,UiTheme.BRASS,UiTheme.WALNUT_DARK);
+        g.setColor(UiTheme.BRASS_DARK);
         g.drawLine(thumb.x + 4, y - 4, thumb.x + 4, y + 4);
         g.drawLine(thumb.x + 7, y - 4, thumb.x + 7, y + 4);
         centered(g, value(index) + "%", 381, y + 4, VALUE, focus ? GOLD : CREAM);
@@ -156,25 +155,25 @@ final class AudioOptions {
         Graphics2D g = image.createGraphics();
         try {
             hints(g);
-            frame(g, new Rectangle(54, 69, 372, 192), 11, 0x281917, 0x1A1212, 0x241617);
-            frame(g, new Rectangle(63, 62, 354, 191), 8, 0x946043, 0x62412D, 0xD09959);
-            frame(g, new Rectangle(75, 87, 330, 153), 5, 0x4B3226, 0x302019, 0x50321F);
+            UiTheme.frame(g,new Rectangle(54,69,372,192),11,UiTheme.WALNUT_DARK,UiTheme.INK,UiTheme.INK);
+            UiTheme.frame(g,new Rectangle(63,62,354,191),8,UiTheme.WALNUT_LIGHT,UiTheme.WALNUT_DARK,UiTheme.BRASS);
+            UiTheme.frame(g,new Rectangle(75,87,330,153),5,UiTheme.PANEL,UiTheme.WELL,UiTheme.BRASS_DARK);
             for (int i = 0; i < 3; i++) {
                 int y = 108 + 48 * i;
-                g.setPaint(new GradientPaint(0, y, new Color(0x563929), 0, y + 44, new Color(0x3C2A23)));
+                g.setPaint(new GradientPaint(0,y,UiTheme.FACE,0,y+44,UiTheme.PANEL));
                 g.fillRect(78, y, 322, 43);
-                g.setColor(new Color(0x301F19));
+                g.setColor(UiTheme.WELL);
                 g.drawLine(80, y + 43, 399, y + 43);
-                g.setColor(new Color(0x694531));
+                g.setColor(UiTheme.BRASS_DARK);
                 g.drawLine(80, y + 44, 399, y + 44);
             }
-            frame(g, new Rectangle(52, 44, 376, 55), 9, 0xC28A54, 0x714328, 0xE4AF70);
-            frame(g, new Rectangle(62, 50, 356, 42), 7, 0x845434, 0x563727, 0xD09655);
-            frame(g, new Rectangle(59, 241, 362, 15), 6, 0xBF864D, 0x6C432F, 0xE0A668);
-            g.setColor(new Color(0x99613C));
+            UiTheme.frame(g,new Rectangle(52,44,376,55),9,UiTheme.BRASS,UiTheme.WALNUT_DARK,GOLD);
+            UiTheme.frame(g,new Rectangle(62,50,356,42),7,UiTheme.WALNUT_LIGHT,UiTheme.WALNUT_DARK,UiTheme.BRASS);
+            UiTheme.frame(g,new Rectangle(59,241,362,15),6,UiTheme.BRASS,UiTheme.WALNUT_DARK,GOLD);
+            g.setColor(UiTheme.BRASS);
             g.drawPolygon(new int[]{70, 126, 164, 211}, new int[]{62, 66, 63, 65}, 4);
             g.drawPolygon(new int[]{267, 311, 350, 378}, new int[]{81, 78, 79, 77}, 4);
-            g.setColor(new Color(0xE0AB68));
+            g.setColor(GOLD);
             g.drawLine(68, 47, 410, 47);
             g.drawLine(71, 244, 412, 244);
             peg(g, 69, 76); peg(g, 73, 249); peg(g, 407, 249);
@@ -186,9 +185,9 @@ final class AudioOptions {
     }
 
     private static void peg(Graphics2D g, int x, int y) {
-        g.setColor(new Color(0x39251D));
+        g.setColor(UiTheme.WALNUT_DARK);
         g.fillOval(x - 3, y - 3, 7, 7);
-        g.setColor(new Color(0xCA9963));
+        g.setColor(GOLD);
         g.fillRect(x - 1, y - 1, 3, 3);
     }
 
@@ -198,18 +197,9 @@ final class AudioOptions {
     }
 
     private static void button(Graphics2D g, Rectangle bounds, String label, boolean focus) {
-        frame(g, bounds, 6, focus ? 0xAB7548 : 0x795032, 0x473021, focus ? 0xFFD88D : 0xBD8851);
+        UiTheme.frame(g,bounds,6,focus?UiTheme.WALNUT_LIGHT:UiTheme.WALNUT,
+                UiTheme.WALNUT_DARK,focus?GOLD:UiTheme.BRASS);
         centered(g, label, (int) bounds.getCenterX(), bounds.y + bounds.height / 2 + 5, LABEL, focus ? GOLD : CREAM);
-    }
-
-    private static void frame(Graphics2D g, Rectangle r, int c, int top, int bottom, int edge) {
-        int x = r.x, y = r.y, rgt = r.x + r.width, b = r.y + r.height;
-        Polygon shape = new Polygon(new int[]{x+c,rgt-c,rgt,rgt,rgt-c,x+c,x,x},
-                new int[]{y,y,y+c,b-c,b,b,b-c,y+c}, 8);
-        g.setPaint(new GradientPaint(0, y, new Color(top), 0, b, new Color(bottom)));
-        g.fillPolygon(shape);
-        g.setColor(new Color(edge));
-        g.drawPolygon(shape);
     }
 
     private static void centered(Graphics2D g, String value, int x, int y, Font font, Color color) {
@@ -219,7 +209,7 @@ final class AudioOptions {
 
     private static void text(Graphics2D g, String value, int x, int y, Font font, Color color) {
         g.setFont(font);
-        g.setColor(new Color(0x281818));
+        g.setColor(UiTheme.INK);
         g.drawString(value, x + 1, y + 1);
         g.setColor(color);
         g.drawString(value, x, y);

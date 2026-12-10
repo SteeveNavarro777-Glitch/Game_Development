@@ -5,7 +5,7 @@ import java.util.SplittableRandom;
 
 /** Coordinates opposite-gate rotations and one village raid each night. */
 final class VillageWatch {
-    private static final int FIRST_ALARM = 35, LAST_ALARM = 90;
+    static final int FIRST_ALARM=28, LAST_ALARM=(int)DayNightCycle.PHASE_SECONDS-65;
     private static final double WARNING = 4, BREACH_TIME = 2.4;
     private static final long NIGHT_SEED_STEP = 0x9E3779B97F4A7C15L;
     private static final double[] LANES = {-24, 0, 24};

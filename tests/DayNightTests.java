@@ -30,21 +30,21 @@ public final class DayNightTests {
     // [BLOCK: THREE-MINUTE BOUNDARIES] DayNightTests.clock - Verify numbered phases, exact fixed-step crossings, coarse steps and continuous light transitions.
     private static void clock(){
         DayNightCycle cycle=new DayNightCycle();
-        check(DayNightCycle.PHASE_SECONDS==180,"Each phase must last exactly three minutes");
-        check(cycle.phase()==DayNightCycle.Phase.DAY&&cycle.number()==1&&cycle.countdown().equals("03:00"),"Journey does not begin at Day 1");
-        for(int i=0;i<10799;i++)cycle.update(DT);
-        check(!cycle.night()&&cycle.remainingSeconds()==1,"Day ends before three active minutes");
-        cycle.update(DT);check(cycle.night()&&cycle.number()==1&&close(cycle.phaseSeconds(),0)&&cycle.countdown().equals("03:00"),"Night 1 misses the three-minute boundary");
-        for(int i=0;i<10800;i++)cycle.update(DT);
+        check(DayNightCycle.PHASE_SECONDS==120,"Each phase must last exactly two minutes");
+        check(cycle.phase()==DayNightCycle.Phase.DAY&&cycle.number()==1&&cycle.countdown().equals("02:00"),"Journey does not begin at Day 1");
+        for(int i=0;i<7199;i++)cycle.update(DT);
+        check(!cycle.night()&&cycle.remainingSeconds()==1,"Day ends before two active minutes");
+        cycle.update(DT);check(cycle.night()&&cycle.number()==1&&close(cycle.phaseSeconds(),0)&&cycle.countdown().equals("02:00"),"Night 1 misses the two-minute boundary");
+        for(int i=0;i<7200;i++)cycle.update(DT);
         check(!cycle.night()&&cycle.number()==2&&close(cycle.phaseSeconds(),0),"Dawn accumulates fixed-step timing drift");
-        cycle.update(3*180+17.25);check(cycle.night()&&cycle.number()==3&&close(cycle.phaseSeconds(),17.25),"Coarse clock update loses phases or remainder");
+        cycle.update(3*DayNightCycle.PHASE_SECONDS+17.25);check(cycle.night()&&cycle.number()==3&&close(cycle.phaseSeconds(),17.25),"Coarse clock update loses phases or remainder");
         double before=cycle.phaseSeconds();cycle.update(0);cycle.update(-5);cycle.update(Double.NaN);cycle.update(Double.POSITIVE_INFINITY);
         check(cycle.phaseSeconds()==before,"Invalid elapsed time corrupts the world clock");
-        DayNightCycle light=new DayNightCycle();light.update(168);check(light.darkness()==0,"Dusk begins outside the final transition interval");
+        DayNightCycle light=new DayNightCycle();light.update(DayNightCycle.PHASE_SECONDS-12);check(light.darkness()==0,"Dusk begins outside the final transition interval");
         light.update(6);check(close(light.darkness(),.5),"Dusk has no smooth midpoint");
         light.update(5.999);double dusk=light.darkness();light.update(.001);
         check(close(light.darkness(),1)&&Math.abs(light.darkness()-dusk)<.001,"Night lighting jumps at the phase boundary");
-        light.update(174);check(close(light.darkness(),.5),"Dawn has no smooth midpoint");
+        light.update(DayNightCycle.PHASE_SECONDS-6);check(close(light.darkness(),.5),"Dawn has no smooth midpoint");
         light.update(6);check(!light.night()&&light.darkness()==0,"Daybreak does not remove the night tint");
         for(int i=0;i<200;i++)light.update(DayNightCycle.PHASE_SECONDS);
         check(!light.night()&&light.number()==102,"Repeated nights lose their cycle number");
@@ -159,7 +159,7 @@ public final class DayNightTests {
         BufferedImage night=render(panel);ImageIO.write(night,"png",new File("build/preview-night.png"));
         check(day.getRGB(140,32)==night.getRGB(140,32),"Night overlay darkens the health HUD");
         BufferedImage gallery=new BufferedImage(GamePanel.W*2,GamePanel.H+28,BufferedImage.TYPE_INT_RGB);Graphics2D g=gallery.createGraphics();
-        try{g.setColor(new Color(0x23342E));g.fillRect(0,0,gallery.getWidth(),gallery.getHeight());g.setColor(new Color(0xF2D899));g.drawString("DAY 1 / THREE ACTIVE MINUTES",12,18);g.drawString("NIGHT 1 / STRONGER OUTDOOR ENEMIES",GamePanel.W+12,18);g.drawImage(day,0,28,null);g.drawImage(night,GamePanel.W,28,null);}finally{g.dispose();}
+        try{g.setColor(new Color(0x23342E));g.fillRect(0,0,gallery.getWidth(),gallery.getHeight());g.setColor(new Color(0xF2D899));g.drawString("DAY 1 / TWO ACTIVE MINUTES",12,18);g.drawString("NIGHT 1 / STRONGER OUTDOOR ENEMIES",GamePanel.W+12,18);g.drawImage(day,0,28,null);g.drawImage(night,GamePanel.W,28,null);}finally{g.dispose();}
         ImageIO.write(gallery,"png",new File("build/preview-day-night.png"));
         ArenaBoss boss=(ArenaBoss)enemies.stream().filter(e->e instanceof TankBoss).findFirst().orElseThrow();actor.x=actor.px=boss.x+80;actor.y=actor.py=boss.y+45;actor.invincible=1000;
         panel.update(DT);ArenaBossTests.dismissDialogue(panel);

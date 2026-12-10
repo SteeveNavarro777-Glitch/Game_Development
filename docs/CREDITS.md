@@ -15,7 +15,7 @@ The optional creator sheet and its packed house sprites stay in the ignored art/
 
 The importer keeps those four packed creator house files local. It can also regenerate all included custom sprites without the optional sheet.
 
-- **Tank, Mage and Fighter:** sprite sheets supplied by the user on 16 November 2026. Original source PNGs are retained in art/source/bosses; authored frames and source hashes are recorded in res/bosses/frames.csv. No third-party creator attribution was provided with these sheets.
+- **Bugta, Baylan, and Bagani.** The game uses the supplied encounter art and current directional and skill atlases. The active asset paths and importer are listed in [BOSS_SPRITES.md](BOSS_SPRITES.md).
 
 - **Wild boar, white wolf and Sigbin:** 67 individual transparent PNG poses supplied by the user on 16 November 2026 from their BoarCombatEclipse, WolfCombatEclipse and SigbinCombatEclipse projects. Original files remain unchanged in art/source/boar, art/source/wolf and art/source/sigbin. Runtime atlas/portrait manifests record source SHA-256 hashes. No third-party creator attribution was provided with these images.
 

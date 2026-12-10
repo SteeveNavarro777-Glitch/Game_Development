@@ -23,12 +23,14 @@ final class InventoryScreen {
         new Entry(Inventory.Item.ENERGY_POTION,null,null,"ENERGY POTION"),
         new Entry(Inventory.Item.SHIELD_POTION,null,null,"SHIELD POTION")
     };
-    private static final Font TITLE=new Font("Monospaced",Font.BOLD,13),TEXT=new Font("Monospaced",Font.BOLD,9),
+    private static final Font TITLE=new Font(Font.SERIF,Font.BOLD,20),TEXT=new Font("Monospaced",Font.BOLD,9),
         TINY=new Font("Monospaced",Font.PLAIN,8);
-    private static final Color INK=new Color(0x111C20),FACE=new Color(0x263638),RIM=new Color(0x6C705C),
-        GOLD=new Color(0xF1CC85),CREAM=new Color(0xF6EAD3),DIM=new Color(0xA5B8AD);
+    private static final Color INK=UiTheme.INK,FACE=UiTheme.FACE,RIM=UiTheme.BRASS,GOLD=UiTheme.GOLD,CREAM=UiTheme.CREAM,
+        DIM=UiTheme.MUTED,LOCKED=UiTheme.DISABLED,SELECTED=UiTheme.PANEL_LIGHT,WALNUT=UiTheme.WALNUT,
+        BRASS_DARK=UiTheme.BRASS_DARK,WELL=UiTheme.WELL;
     private static final int CARD_X=160,CARD_Y=69,CARD_W=88,CARD_H=48,CARD_GAP_X=91,CARD_GAP_Y=51,
         BUTTON_Y=249,SLOTS_Y=277;
+    private static final BufferedImage FRAME=makeFrame();
     private int selected;
     private Player.Dir facing=Player.Dir.RIGHT;
 
@@ -98,8 +100,8 @@ final class InventoryScreen {
         if(entry.item==Inventory.Item.HEALTH_POTION)return new Color(0xA0E76B);
         if(entry.item==Inventory.Item.ENERGY_POTION)return new Color(0xFFBF50);
         if(entry.item==Inventory.Item.SHIELD_POTION)return new Color(0x70D9FF);
-        if(entry.level==EquipmentLoadout.Level.LEGENDARY)return new Color(0xFF8B35);
-        if(entry.level==EquipmentLoadout.Level.RARE)return new Color(0x65CFFF);
+        if(entry.level==EquipmentLoadout.Level.LEGENDARY)return UiTheme.LEGENDARY;
+        if(entry.level==EquipmentLoadout.Level.RARE)return UiTheme.RARE;
         return GOLD;
     }
     private static boolean owned(Player player,Entry entry){
@@ -110,13 +112,43 @@ final class InventoryScreen {
     }
     // [BLOCK: PANEL FRAME] InventoryScreen.box - Draw a crisp inset box with a one-pixel highlight.
     private static void box(Graphics2D g,int x,int y,int w,int h,Color fill,Color edge){
-        g.setColor(INK);g.fillRect(x,y,w,h);g.setColor(edge);g.drawRect(x+1,y+1,w-3,h-3);
-        g.setColor(fill);g.fillRect(x+3,y+3,w-6,h-6);
+        g.setColor(INK);g.fillRect(x,y,w,h);
+        g.setColor(fill);g.fillRect(x+2,y+2,w-4,h-4);
+        g.setColor(edge);g.drawRect(x+1,y+1,w-3,h-3);
+        g.setColor(new Color(10,14,12,110));g.drawLine(x+2,y+h-3,x+w-3,y+h-3);
+    }
+    private static BufferedImage makeFrame(){
+        BufferedImage image=new BufferedImage(GamePanel.VIEW_W,GamePanel.VIEW_H,BufferedImage.TYPE_INT_ARGB);
+        Graphics2D g=image.createGraphics();
+        try{
+            g.setColor(new Color(0,0,0,112));g.fillRoundRect(31,40,422,290,10,10);
+            g.setColor(INK);g.fillRoundRect(29,35,422,292,9,9);
+            g.setColor(RIM);g.drawRoundRect(30,36,419,289,8,8);
+            g.setPaint(new GradientPaint(0,38,WALNUT,0,324,BRASS_DARK));
+            g.fillRoundRect(32,38,416,286,6,6);
+            g.setPaint(new GradientPaint(0,42,UiTheme.PANEL,0,320,UiTheme.WELL));
+            g.fillRect(36,42,408,278);
+            g.setColor(RIM);
+            g.drawLine(43,64,436,64);g.drawLine(42,271,436,271);g.drawLine(42,306,436,306);
+            g.setColor(GOLD);
+            for(int y:new int[]{40,322})for(int x:new int[]{34,446}){
+                g.fillPolygon(new int[]{x-3,x,x+3,x},new int[]{y,y-3,y,y+3},4);
+            }
+            g.setFont(TITLE);
+            g.drawString("Agyu’s Inventory",45,59);
+            box(g,42,82,106,145,WELL,RIM);
+            g.setPaint(new RadialGradientPaint(95,156,52,new float[]{0,1},
+                    new Color[]{new Color(0x586044),WELL}));
+            g.fillRect(46,99,98,109);
+            g.setColor(INK);g.fillOval(64,179,62,10);
+            box(g,105,274,268,32,WELL,BRASS_DARK);
+        }finally{g.dispose();}
+        return image;
     }
     // [BLOCK: ACTION BUTTON] InventoryScreen.button - Show disabled actions explicitly while retaining shared pointer bounds.
     private static void button(Graphics2D g,int x,int width,String text,boolean enabled){
-        box(g,x,BUTTON_Y,width,19,enabled?FACE:INK,enabled?RIM:FACE);
-        g.setColor(enabled?CREAM:RIM);g.setFont(TEXT);g.drawString(text,x+(width-g.getFontMetrics().stringWidth(text))/2,BUTTON_Y+13);
+        box(g,x,BUTTON_Y,width,19,enabled?WALNUT:WELL,enabled?RIM:BRASS_DARK);
+        g.setColor(enabled?CREAM:LOCKED);g.setFont(TEXT);g.drawString(text,x+(width-g.getFontMetrics().stringWidth(text))/2,BUTTON_Y+13);
     }
     // [BLOCK: EQUIPMENT ICON LOOKUP] InventoryScreen.icon - Render the card's exact smith model instead of the currently equipped model.
     private static BufferedImage icon(Entry entry){return entry.equipment()?EquipmentArt.icon(entry.gear,entry.level):PotionArt.icon(entry.item);}
@@ -135,14 +167,10 @@ final class InventoryScreen {
         Graphics2D g=(Graphics2D)target.create();
         try{
             g.setRenderingHint(RenderingHints.KEY_INTERPOLATION,RenderingHints.VALUE_INTERPOLATION_NEAREST_NEIGHBOR);
-            g.setColor(new Color(5,12,17,190));g.fillRect(0,0,480,360);
-            box(g,32,39,416,286,new Color(0x1B2A2D),RIM);
-            g.setColor(GOLD);g.setFont(TITLE);g.drawString("AGYU'S INVENTORY",48,60);
-            g.setFont(TINY);g.setColor(DIM);g.drawString("WORLD PAUSED",330,59);
-            box(g,424,46,17,17,FACE,RIM);g.setColor(CREAM);g.drawString("X",430,58);
-            box(g,42,82,106,145,new Color(0x203134),RIM);
-            g.setColor(DIM);g.drawString("ITEM PREVIEW",54,96);
-            g.setColor(new Color(0x152427));g.fillOval(66,178,60,10);
+            g.setColor(UiTheme.shade(179));UiTheme.coverViewport(g);
+            g.drawImage(FRAME,0,0,null);
+            box(g,424,46,17,17,WALNUT,RIM);g.setColor(CREAM);g.drawLine(429,51,435,57);g.drawLine(435,51,429,57);
+            g.setFont(TINY);g.setColor(GOLD);g.drawString("PREVIEW",53,96);
             Entry entry=ENTRIES[selected];
             EquipmentLoadout.Level previewSpear=entry.gear==EquipmentLoadout.Gear.SPEAR?entry.level:player.equipment().level(EquipmentLoadout.Gear.SPEAR);
             EquipmentLoadout.Level previewShield=entry.gear==EquipmentLoadout.Gear.SHIELD?entry.level:player.equipment().level(EquipmentLoadout.Gear.SHIELD);
@@ -157,13 +185,15 @@ final class InventoryScreen {
             for(int i=0;i<ENTRIES.length;i++){
                 Entry card=ENTRIES[i];Rectangle bounds=cardBounds(i);int x=bounds.x,y=bounds.y;
                 boolean has=owned(player,card),active=equipped(player,card),chosen=i==selected;
-                box(g,x,y,CARD_W,CARD_H,chosen?new Color(0x3B493B):FACE,chosen?tint(card):active?GOLD:RIM);
-                if(!has)g.setComposite(AlphaComposite.getInstance(AlphaComposite.SRC_OVER,.24f));
+                box(g,x,y,CARD_W,CARD_H,chosen?SELECTED:has?FACE:WELL,chosen?tint(card):active?RIM:BRASS_DARK);
+                if(chosen){g.setColor(tint(card));g.fillRect(x+2,y+5,2,CARD_H-10);}
+                if(!has)g.setComposite(AlphaComposite.SrcOver.derive(.47f));
                 g.drawImage(icon(card),x+4,y+7,32,32,null);g.setComposite(AlphaComposite.SrcOver);
-                g.setFont(TINY);g.setColor(!has?RIM:tint(card));g.drawString(shortName(card),x+39,y+15);
-                g.setColor(!has?RIM:CREAM);
+                g.setFont(TINY);g.setColor(!has?LOCKED:tint(card));g.drawString(shortName(card),x+39,y+15);
+                g.setColor(!has?LOCKED:CREAM);
                 if(card.equipment()){
                     g.drawString(card.gear.label.toUpperCase(),x+39,y+26);
+                    if(active)g.setColor(GOLD);
                     g.drawString(active?"EQUIPPED":has?"OWNED":"LOCKED",x+39,y+38);
                 }else{
                     g.drawString("POTION",x+39,y+26);g.drawString("x"+player.inventory().count(card.item),x+39,y+38);
@@ -171,7 +201,7 @@ final class InventoryScreen {
             }
 
             boolean has=owned(player,entry),gear=entry.equipment();
-            g.setFont(TEXT);g.setColor(has?tint(entry):RIM);g.drawString(entry.name+(equipped(player,entry)?"  [EQUIPPED]":""),160,229);
+            g.setFont(TEXT);g.setColor(has?tint(entry):LOCKED);g.drawString(entry.name+(equipped(player,entry)?"  ·  EQUIPPED":""),160,229);
             g.setFont(TINY);g.setColor(DIM);
             String info=switch(entry.item){
                 case SPEAR->switch(entry.level){
@@ -192,12 +222,12 @@ final class InventoryScreen {
             g.setFont(TINY);g.setColor(DIM);g.drawString("QUICK SLOTS",42,SLOTS_Y+17);
             for(int i=0;i<Hotbar.SIZE;i++){
                 int x=111+i*29;Inventory.Item quick=player.hotbar().item(i);boolean active=player.hotbar().selectedIndex()==i;
-                box(g,x,SLOTS_Y,26,26,active?new Color(0x3B493B):FACE,active?GOLD:RIM);
+                box(g,x,SLOTS_Y,26,26,active?SELECTED:FACE,active?GOLD:BRASS_DARK);
                 if(quick!=null){if(player.inventory().count(quick)==0)g.setComposite(AlphaComposite.getInstance(AlphaComposite.SRC_OVER,.25f));
                     g.drawImage(hotbarIcon(player,quick),x+2,SLOTS_Y+2,22,22,null);g.setComposite(AlphaComposite.SrcOver);}
                 g.setColor(INK);g.fillRect(x+2,SLOTS_Y+2,6,8);g.setColor(active?GOLD:DIM);g.drawString(Integer.toString(i+1),x+2,SLOTS_Y+9);
             }
-            g.setFont(TINY);g.setColor(DIM);g.drawString("1-9: slot   Arrows / wheel: browse   Enter: equip   I / Esc: close",42,312);
+            g.setFont(TINY);g.setColor(DIM);g.drawString("1–9  Slot     Arrows / wheel  Browse     Enter  Equip     I / Esc  Close",42,316);
         }finally{g.dispose();}
     }
 }

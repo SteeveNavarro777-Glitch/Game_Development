@@ -11,11 +11,8 @@ import java.awt.image.BufferedImage;
 
 /** Draws the storefront and keeps the pointer targets aligned with its controls. */
 final class SmithShopView {
-    private static final Color GOLD = new Color(0xF5C579);
-    private static final Color IVORY = new Color(0xFFF0D5);
-    private static final Color MUTED = new Color(0xC4ACA0);
-    private static final Color RARE = new Color(0x9CD9FA);
-    private static final Color LEGENDARY = new Color(0xFFB273);
+    private static final Color GOLD=UiTheme.GOLD,IVORY=UiTheme.CREAM,MUTED=UiTheme.MUTED,
+            RARE=UiTheme.RARE,LEGENDARY=UiTheme.LEGENDARY;
     private static final Font TITLE = new Font(Font.SERIF, Font.BOLD, 23);
     private static final Font GEAR = new Font(Font.SERIF, Font.BOLD, 16);
     private static final Font LABEL = new Font(Font.SANS_SERIF, Font.BOLD, 10);
@@ -51,8 +48,8 @@ final class SmithShopView {
                      boolean hoveringBuy, boolean hoveringClose) {
         Graphics2D g = (Graphics2D) target.create();
         try {
-            g.setColor(new Color(12, 10, 13, 181));
-            g.fillRect(0, 0, GamePanel.VIEW_W, GamePanel.VIEW_H);
+            g.setColor(UiTheme.shade(181));
+            UiTheme.coverViewport(g);
             g.drawImage(STALL, 0, 0, null);
             g.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
             g.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_NEAREST_NEIGHBOR);
@@ -73,16 +70,16 @@ final class SmithShopView {
         Graphics2D g = image.createGraphics();
         try {
             g.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
-            frame(g, 26, 76, 428, 255, 10, 0x4D3127, 0x1B1417, 0x211519);
-            frame(g, 32, 80, 416, 246, 7, 0x5C3A2C, 0x38251F, 0x986341);
+            UiTheme.frame(g,new Rectangle(26,76,428,255),10,UiTheme.WALNUT,UiTheme.INK,UiTheme.WALNUT_DARK);
+            UiTheme.frame(g,new Rectangle(32,80,416,246),7,UiTheme.WALNUT_LIGHT,UiTheme.WALNUT_DARK,UiTheme.BRASS);
             for (int x = 47, plank = 0; x < 434; x += 24, plank++) {
                 int width = Math.min(24, 434 - x);
-                g.setPaint(new GradientPaint(x, 0, color(plank % 3 == 0 ? 0x543529 : 0x432B24),
-                        x + width, 0, color(0x38251F)));
+                g.setPaint(new GradientPaint(x,0,plank%3==0?UiTheme.WALNUT_LIGHT:UiTheme.WALNUT,
+                        x+width,0,UiTheme.WALNUT_DARK));
                 g.fillRect(x, 91, width, 231);
-                g.setColor(color(0x2C1C1C));
+                g.setColor(UiTheme.WALNUT_DARK);
                 g.drawLine(x, 93, x, 321);
-                g.setColor(color(0x654534));
+                g.setColor(UiTheme.BRASS_DARK);
                 int grain = 119 + plank * 31 % 164;
                 g.drawLine(x + 6, grain, x + 6, grain + 18);
                 g.drawLine(x + 9, grain + 11, x + 9, grain + 25);
@@ -102,12 +99,12 @@ final class SmithShopView {
                 int x = 22 + 36 * i;
                 Polygon tile = new Polygon(new int[]{x+4,x+37,x+35,x+32,x+3,x},
                         new int[]{69,69,93,98,98,94}, 6);
-                g.setPaint(new GradientPaint(0, 69, color(i % 2 == 0 ? 0xAC5133 : 0x99442F),
-                        0, 98, color(0x69322C)));
+                g.setPaint(new GradientPaint(0,69,i%2==0?UiTheme.PANEL_LIGHT:UiTheme.FACE,
+                        0,98,UiTheme.WELL));
                 g.fillPolygon(tile);
-                g.setColor(color(0x45262A));
+                g.setColor(UiTheme.BRASS_DARK);
                 g.drawPolygon(tile);
-                g.setColor(color(0xBD6944));
+                g.setColor(UiTheme.BRASS);
                 g.drawLine(x + 5, 72, x + 3, 90);
                 g.drawLine(x + 6, 94, x + 31, 94);
             }
@@ -128,13 +125,13 @@ final class SmithShopView {
         Polygon shadow = new Polygon(plaque.xpoints, plaque.ypoints, plaque.npoints);
         shadow.translate(0, 4);
         g.fillPolygon(shadow);
-        g.setPaint(new GradientPaint(0, 18, color(0xEDBE87), 0, 81, color(0x92603D)));
+        g.setPaint(new GradientPaint(0,18,GOLD,0,81,UiTheme.BRASS));
         g.fillPolygon(plaque);
         g.setColor(color(0x3F2823));
         g.drawPolygon(plaque);
         Polygon inlay = new Polygon(new int[]{126,170,200,280,310,354,354,347,133,126},
                 new int[]{41,30,23,23,30,41,68,73,73,68}, 10);
-        g.setPaint(new GradientPaint(0, 24, color(0x63412E), 0, 73, color(0x352521)));
+        g.setPaint(new GradientPaint(0,24,UiTheme.WALNUT_LIGHT,0,73,UiTheme.WALNUT_DARK));
         g.fillPolygon(inlay);
         g.setColor(color(0x9A6743));
         g.drawPolygon(inlay);
@@ -152,8 +149,8 @@ final class SmithShopView {
     }
 
     private static void closeButton(Graphics2D g, boolean hovered) {
-        frame(g, CLOSE.x, CLOSE.y, CLOSE.width, CLOSE.height, 5,
-                hovered ? 0x874730 : 0x48302A, 0x291D20, hovered ? 0xFFD48E : 0xBB8452);
+        UiTheme.frame(g,CLOSE,5,hovered?UiTheme.WALNUT_LIGHT:UiTheme.WALNUT,
+                UiTheme.WALNUT_DARK,hovered?GOLD:UiTheme.BRASS);
         int x = (int) CLOSE.getCenterX(), y = (int) CLOSE.getCenterY();
         g.setColor(IVORY);
         g.drawLine(x - 3, y - 3, x + 3, y + 3);
@@ -166,11 +163,9 @@ final class SmithShopView {
         int x = card.x, y = card.y;
         boolean legendary = offer.level == EquipmentLoadout.Level.LEGENDARY;
         Color rarity = legendary ? LEGENDARY : RARE;
-        frame(g, x, y + 2, card.width, card.height, 8, 0x292123, 0x24191C, 0x2B1C1D);
-        frame(g, x, y, card.width, card.height, 8, selected || hovered ? 0x4A3731 : 0x3A2D29,
-                0x251E20, selected ? 0xFFCB73 : hovered ? 0xC99963 : 0xA67453);
-        frame(g, x + 8, y + 8, 61, 65, 5, legendary ? 0x72432D : 0x374A52,
-                legendary ? 0x2F2529 : 0x202931, legendary ? 0xA7734C : 0x74878A);
+        UiTheme.frame(g,card,8,selected||hovered?UiTheme.PANEL_LIGHT:UiTheme.PANEL,
+                UiTheme.WELL,selected?GOLD:UiTheme.BRASS);
+        UiTheme.frame(g,new Rectangle(x+8,y+8,61,65),5,UiTheme.FACE,UiTheme.INK,UiTheme.BRASS_DARK);
         g.setColor(new Color(255, 231, 186, 23));
         g.drawLine(x + 14, y + 10, x + 62, y + 10);
         if (state == SmithShop.State.LOCKED) g.setComposite(AlphaComposite.SrcOver.derive(.77f));
@@ -187,17 +182,17 @@ final class SmithShopView {
     private static void buyButton(Graphics2D g, Rectangle button, int price, SmithShop.State state, boolean hovered) {
         int x = button.x, y = button.y;
         boolean available = state == SmithShop.State.AVAILABLE;
-        frame(g, x, y, button.width, button.height, 5, available ? (hovered ? 0xC2753E : 0xA05B36) : 0x403430,
-                available ? 0x673422 : 0x2D2626, available ? 0xE6AC6E : 0x876B59);
+        Color top=available?(hovered?UiTheme.WALNUT_LIGHT:UiTheme.WALNUT):UiTheme.WELL;
+        UiTheme.frame(g,button,5,top,available?UiTheme.WALNUT_DARK:UiTheme.INK,available?GOLD:UiTheme.BRASS);
         if (available || state == SmithShop.State.SHORT_OF_COINS) {
             text(g, available ? "BUY" : "NEED", x + 8, y + 15, LABEL, available ? IVORY : MUTED);
-            g.setColor(available ? color(0xC08052) : color(0x755C53));
+            g.setColor(available?UiTheme.BRASS:UiTheme.BRASS_DARK);
             g.drawLine(x + 44, y + 5, x + 44, y + 16);
             coin(g, x + 54, y + 11);
             text(g, Integer.toString(price), x + 63, y + 15, LABEL, GOLD);
         } else {
             center(g, state.name(), x + button.width / 2, y + 15, LABEL,
-                    state == SmithShop.State.LOCKED ? MUTED : new Color(0xBAE2A9));
+                    state==SmithShop.State.LOCKED?MUTED:UiTheme.READY);
         }
     }
 
@@ -221,12 +216,7 @@ final class SmithShopView {
     }
 
     private static void frame(Graphics2D g, int x, int y, int w, int h, int cut, int top, int bottom, int edge) {
-        Polygon shape = new Polygon(new int[]{x+cut,x+w-cut,x+w,x+w,x+w-cut,x+cut,x,x},
-                new int[]{y,y,y+cut,y+h-cut,y+h,y+h,y+h-cut,y+cut}, 8);
-        g.setPaint(new GradientPaint(0, y, color(top), 0, y + h, color(bottom)));
-        g.fillPolygon(shape);
-        g.setColor(color(edge));
-        g.drawPolygon(shape);
+        UiTheme.frame(g,new Rectangle(x,y,w,h),cut,color(top),color(bottom),color(edge));
     }
 
     private static Color color(int rgb) { return new Color(rgb); }
@@ -238,7 +228,7 @@ final class SmithShopView {
 
     private static void text(Graphics2D g, String value, int x, int y, Font font, Color color) {
         g.setFont(font);
-        g.setColor(new Color(0x211817));
+        g.setColor(UiTheme.INK);
         g.drawString(value, x + 1, y + 1);
         g.setColor(color);
         g.drawString(value, x, y);

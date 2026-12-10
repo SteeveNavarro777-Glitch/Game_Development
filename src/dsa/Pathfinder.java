@@ -21,7 +21,12 @@ public final class Pathfinder {
     private Pathfinder(){}
     // [BLOCK: DSA: A* / PRIORITY QUEUE / STACK] Pathfinder.find - Find a shortest route with Manhattan estimates and reconstruct it in travel order.
     public static List<Point> find(World w,int sc,int sr,int gc,int gr) {
+        return find(w,sc,sr,gc,gr,false);
+    }
+
+    static List<Point> find(World w,int sc,int sr,int gc,int gr,boolean villageOnly) {
         if(!w.walkable(sc,sr)||!w.walkable(gc,gr)||(sc==gc&&sr==gr)) return List.of();
+        if(villageOnly&&(!World.villageTile(sc,sr)||!World.villageTile(gc,gr)))return List.of();
         // [SECTION: DSA - 2D ARRAYS] Store cheapest costs, predecessors and visited cells.
         int[][] best=new int[w.rows][w.cols], previous=new int[w.rows][w.cols];
         boolean[][] closed=new boolean[w.rows][w.cols];
@@ -50,6 +55,7 @@ public final class Pathfinder {
             }
             for(int i=0;i<4;i++){
                 int c=n.c+DC[i],r=n.r+DR[i];
+                if(villageOnly&&!World.villageTile(c,r))continue;
                 if(!w.walkable(c,r)||closed[r][c]||n.cost+1>=best[r][c])continue;
                 best[r][c]=n.cost+1;previous[r][c]=n.r*w.cols+n.c;
                 open.add(new Node(c,r,n.cost+1,Math.abs(gc-c)+Math.abs(gr-r),order++));

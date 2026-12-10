@@ -14,7 +14,7 @@ final class NightWildlife {
     private int wolfLimit,wolvesSpawned;
     private double wolfRetry,scareDelay=50,travel,lastX=Double.NaN,lastY;
     private Sigbin sigbin;
-    // [SECTION: DSA - FIXED ARRAY] The rare night spawns are spread across the three-minute phase rather than replenished after kills.
+    // [SECTION: DSA - FIXED ARRAY] The rare spawns are spread across the night and share one nightly quota.
     private static final double[] WOLF_TIMES={DayNightCycle.PHASE_SECONDS/15,DayNightCycle.PHASE_SECONDS*.4,DayNightCycle.PHASE_SECONDS*11/15};
     // [BLOCK: COMPOSITION] NightWildlife.NightWildlife - Bind one wildlife director to the current world/session.
     NightWildlife(World world){this.world=world;}
