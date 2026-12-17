@@ -11,7 +11,8 @@ import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
-import java.util.Random;
+import java.util.concurrent.ThreadLocalRandom;
+import java.util.function.LongSupplier;
 import java.util.concurrent.locks.LockSupport;
 import javax.swing.JPanel;
 
@@ -78,6 +79,7 @@ public final class GamePanel extends JPanel implements Runnable {
     private BossDialogueScreen.Action bossDialogueClick;
     private final TitleMenu titleMenu;
     private final Path saveFile;
+    private final LongSupplier journeySeeds;
     private JourneySave.Snapshot savedJourney;
     private boolean liveContinue;
     private long forestSeed;
@@ -113,7 +115,12 @@ public final class GamePanel extends JPanel implements Runnable {
     }
 
     GamePanel(TitleAnimation menuAnimation,Path saveFile,AudioSettings audioSettings) throws IOException {
+        this(menuAnimation,saveFile,audioSettings,()->ThreadLocalRandom.current().nextLong());
+    }
+
+    GamePanel(TitleAnimation menuAnimation,Path saveFile,AudioSettings audioSettings,LongSupplier journeySeeds) throws IOException {
         this.saveFile=saveFile;
+        this.journeySeeds=journeySeeds;
         titleMenu=new TitleMenu(menuAnimation,audioSettings);
         music=new GameMusic(audioSettings);
         setPreferredSize(new Dimension(W,H));
@@ -279,7 +286,7 @@ public final class GamePanel extends JPanel implements Runnable {
     private int pointerSlot(java.awt.event.MouseEvent event){Point p=pointer(event);return p.x<0?-1:HotbarHud.slotAt(p.x,p.y,VIEW_W,VIEW_H);}
     // [BLOCK: SESSION: RESTART] GamePanel.reset - Create a fresh world, actors, inventory, quests and timing state.
     void reset(){
-        reset(java.util.concurrent.ThreadLocalRandom.current().nextLong());
+        reset(journeySeeds.getAsLong());
     }
 
     private void reset(long seed){
@@ -913,15 +920,15 @@ public final class GamePanel extends JPanel implements Runnable {
             sideQuests.recordDefeat(enemy);
             if(enemy instanceof ArenaBoss boss){
                 if(quests.finish(boss.questId())){
-                    player.inventory().add(Inventory.Item.HEALTH_POTION,2);
-                    player.inventory().add(Inventory.Item.ENERGY_POTION,1);player.inventory().add(Inventory.Item.SHIELD_POTION,1);
+                    player.inventory().addLoot(Inventory.Item.HEALTH_POTION,2);
+                    player.inventory().addLoot(Inventory.Item.ENERGY_POTION,1);player.inventory().addLoot(Inventory.Item.SHIELD_POTION,1);
                     if(player.alive())bossDialogue.queue(boss,BossDialogue.Moment.AFTER);
                 }
                 pathTimer=0;
             }else{
                 ordinaryKills++;
-                if(ordinaryKills%2==0)player.inventory().add(Inventory.Item.HEALTH_POTION,1);
-                if(ordinaryKills%4==0)player.inventory().add(ordinaryKills%8==0?Inventory.Item.SHIELD_POTION:Inventory.Item.ENERGY_POTION,1);
+                if(ordinaryKills%2==0)player.inventory().addLoot(Inventory.Item.HEALTH_POTION,1);
+                if(ordinaryKills%4==0)player.inventory().addLoot(ordinaryKills%8==0?Inventory.Item.SHIELD_POTION:Inventory.Item.ENERGY_POTION,1);
             }
         }
     }

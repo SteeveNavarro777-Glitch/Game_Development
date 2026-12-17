@@ -217,6 +217,7 @@ final class GameSfx {
     }
 
     private static short[] readEffect(String path, boolean convert) throws IOException {
+        if (path == null) throw new IOException("The sound index is missing a required startup cue");
         try (var raw = new BufferedInputStream(Assets.openResource(path));
              var wav = AudioSystem.getAudioInputStream(raw)) {
             if (EFFECT_FORMAT.matches(wav.getFormat())) return samples(path, wav);

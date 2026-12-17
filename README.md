@@ -4,7 +4,7 @@ A Java Swing action adventure and an Object-Oriented Programming and Data Struct
 
 ## Run
 
-Install **JDK 17 or newer** and add its bin directory to PATH. Open the project folder in VS Code and run **run.bat**. The game runs offline with the resources in this folder.
+Extract the project folder, install **JDK 17 or newer**, and add its `bin` directory to PATH. On Windows, double-click **run.bat** or run it from a terminal in the project folder. The launcher uses the bundled resources and runs offline. VS Code is optional.
 
 | Command | Purpose |
 | --- | --- |
@@ -23,7 +23,7 @@ Agyu starts fullscreen. Press **F11** to switch between fullscreen and a window.
 3. Use the forest portals to face **Bugta**, **Baylan**, and **Bagani**, in increasing difficulty. Each first clear counts toward the story. A cleared hall’s return portal takes Agyu back to the forest.
 4. Report the wardens’ terms to the Elder to renew the Highland Pact. Choose **Keep exploring** on the ending screen to resume the journey.
 
-The current task appears under the minimap. **M** opens the Map, **N** toggles the route, and **Tab** opens the journal. The smith sells gear for coins, and the Elder, Smith, and Fisher offer optional quests. Agyu can enter his marked house and sleep by the bed at night. Each day and night lasts two active minutes. Guards rotate between opposite gates while responding to one raid per night.
+The current task appears under the minimap. **M** opens the Map, **N** toggles the route, and **Tab** opens the journal. Agyu starts with a Basic spear, a wooden shield, and **0 coins**. Pick up coins dropped by defeated enemies and claim optional quest rewards to buy Rare and Legendary gear from the smith. **Continue** restores the saved balance. Agyu can enter his marked house and sleep by the bed at night. Each day and night lasts two active minutes. Guards rotate between opposite gates while responding to one raid per night.
 
 [Story and demo route](docs/PROJECT_PLAN.md) · [Bosses and rematches](docs/BOSSES.md) · [Village and patrols](docs/VILLAGE.md)
 
@@ -60,4 +60,4 @@ Start with the [defense walkthrough](docs/README.md). The [OOP and DSA guide](do
 | `tests/` and `tools/` | Regression tests, asset importers, and preview tools |
 | `build/` | Generated classes, previews, and local verification files |
 
-[Runtime asset index](res/README.md) · [Audio cue index](res/audio/sfx/index.csv) · [Verification](docs/TEST_REPORT.md) · [Cleanup record](docs/CLEANUP_REPORT.md)
+[Runtime asset index](res/README.md) · [Audio cue index](res/audio/sfx/index.csv) · [Final project audit](docs/FINAL_PROJECT_AUDIT.md) · [Verification](docs/TEST_REPORT.md) · [Cleanup record](docs/CLEANUP_REPORT.md)

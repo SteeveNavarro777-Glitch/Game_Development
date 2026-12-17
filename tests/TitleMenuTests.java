@@ -54,6 +54,7 @@ final class TitleMenuTests {
         check(read(panel,"mode")==GamePanel.Mode.PLAYING,"Mouse New Game did not reach gameplay");
         Player player=(Player)read(panel,"player");
         int startingCoins=player.coins();
+        check(startingCoins==0,"New Game did not open with zero coins");
         player.addCoins(42);
         tap(panel,KeyEvent.VK_ESCAPE);tap(panel,KeyEvent.VK_T);
         check(read(panel,"mode")==GamePanel.Mode.TITLE,"Pause to title did not return to the menu");
@@ -83,7 +84,8 @@ final class TitleMenuTests {
             ForestEncounters forest=(ForestEncounters)read(panel,"forestEncounters");
             List<Enemy> enemies=(List<Enemy>)read(panel,"enemies");
             List<CoinDrop> drops=(List<CoinDrop>)read(panel,"coinDrops");
-            player.addCoins(42);
+            // One Rare shield purchase leaves the former defense balance in the save.
+            player.addCoins(220);
             player.damage(2,player.x-30,player.y);
             Fx.clear();
             player.buyUpgrade(EquipmentLoadout.Gear.SHIELD,EquipmentLoadout.Level.RARE,20);
@@ -128,7 +130,7 @@ final class TitleMenuTests {
             startGame(relaunched);
             Player restored=(Player)read(relaunched,"player");
             World reopened=(World)read(relaunched,"world");
-            check(restored.x==x&&restored.y==y&&restored.health()==player.health()&&restored.coins()==player.coins(),
+            check(restored.x==x&&restored.y==y&&restored.health()==player.health()&&restored.coins()==200,
                     "Continue did not restore Agyu's position, health and wallet");
             check(restored.hotbar().selectedIndex()==8&&restored.hotbar().item(8)==Inventory.Item.SHIELD
                     &&restored.equipment().level(EquipmentLoadout.Gear.SHIELD)==EquipmentLoadout.Level.RARE

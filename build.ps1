@@ -27,7 +27,7 @@ foreach ($compiledFile in Get-ChildItem -LiteralPath $outputFolder -Filter '*.cl
 $sourceList = Join-Path (Join-Path $projectRoot 'build') ($Target + '-sources.txt')
 $compilerInputs = @($javaFiles | ForEach-Object { '"' + $_.FullName.Replace('\','/') + '"' })
 [IO.File]::WriteAllLines($sourceList,$compilerInputs,[Text.UTF8Encoding]::new($false))
-& javac -encoding UTF-8 -Xlint:all -d $outputFolder ('@' + $sourceList)
+& javac --release 17 -encoding UTF-8 -Xlint:all -d $outputFolder ('@' + $sourceList)
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 Write-Host ('Compiled ' + $javaFiles.Count + ' Java files for ' + $Target + '.')
 

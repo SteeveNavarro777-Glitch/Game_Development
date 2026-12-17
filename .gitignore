@@ -3,3 +3,4 @@ build/
 __pycache__/
 # Optional creator house sheet and its packed sprites stay local.
 art/local-village/
+/AGYU_Final_Game_Project.zip

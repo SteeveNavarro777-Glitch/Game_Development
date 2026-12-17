@@ -152,7 +152,8 @@ public final class NpcTests {
     // [BLOCK: SIDE QUEST INTEGRATION] Use real NPC interaction, clicks, defeat events, travel and journal state.
     @SuppressWarnings("unchecked")
     private static void sideQuests()throws Exception{
-        GamePanel panel=new GamePanel();panel.setSize(GamePanel.W,GamePanel.H);TitleMenuTests.startGame(panel);
+        GamePanel panel=new GamePanel(null,null,new AudioSettings(),()->7L);
+        panel.setSize(GamePanel.W,GamePanel.H);TitleMenuTests.startGame(panel);
         Player player=(Player)field(panel,"player");World world=(World)field(panel,"world");
         List<Enemy> enemies=(List<Enemy>)field(panel,"enemies");
         SideQuests quests=(SideQuests)field(panel,"sideQuests");
@@ -212,9 +213,40 @@ public final class NpcTests {
         turnIn(panel,player,quests,river);
         tap(panel,KeyEvent.VK_TAB);view(panel,"side-quest-journal");tap(panel,KeyEvent.VK_TAB);
         check(!((QuestLog)field(panel,"quests")).done("forest"),"Optional quests incorrectly completed the main quest");
+        buyUpgradesWithEarnedCoins(panel,player,enemies);
         panel.reset();
         check(((SideQuests)field(panel,"sideQuests")).status(roads)==SideQuests.Status.OFFERED&&!dialogue.open(),
                 "New Game kept a previous run's quest state");
+    }
+
+    private static void buyUpgradesWithEarnedCoins(GamePanel panel,Player player,List<Enemy> enemies)throws Exception{
+        check(player.coins()==38,"Three optional quests did not fund the expected 38 coins from a fresh wallet");
+        // The quest rewards plus 23 forest boars cover all four upgrades before the boss quests.
+        List<Enemy> boars=enemies.stream().filter(enemy->enemy instanceof WildBoar&&enemy.alive()).limit(23).toList();
+        check(boars.size()==23,"The forest fixture lacks enough ordinary enemies for the economy test");
+        player.invincible=30;
+        for(Enemy boar:boars){
+            player.arriveAt(boar.x,boar.y,Player.Dir.DOWN);
+            int expected=player.coins()+boar.coinReward();
+            boar.damage(boar.health(),player.x,player.y);
+            Fx.clear();
+            for(int tick=0;tick<60&&player.coins()<expected;tick++)panel.update(DT);
+        }
+        check(player.coins()==107,"Ordinary defeat drops and quest rewards did not yield 107 coins");
+        visit(panel,player,"smith");
+        clickChoice(panel,VillageDialogue.Choice.TRADE);
+        SmithShop shop=(SmithShop)field(panel,"smithShop");
+        check(shop.isOpen(),"The smith did not open trading after the player earned coins");
+        for(int offer=0;offer<4;offer++){
+            tap(panel,KeyEvent.VK_1+offer);
+            SmithShop.Offer item=shop.offer(offer);
+            int balance=player.coins();
+            tap(panel,KeyEvent.VK_ENTER);
+            check(player.coins()==balance-item.price&&player.equipment().owns(item.gear,item.level),
+                    "Earned coins did not buy "+item.level+" "+item.gear);
+        }
+        check(player.coins()==2,"The smith should charge 105 coins for the four upgrades");
+        tap(panel,KeyEvent.VK_ESCAPE);
     }
 
     private static void accept(GamePanel panel,Player player,SideQuests quests,SideQuests.Task task)throws Exception{

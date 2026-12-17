@@ -10,8 +10,14 @@ public final class Wallet {
 
     // [BLOCK: VALIDATED CREDIT] Wallet.deposit - Add a positive reward and reject integer overflow.
     public void deposit(int amount){
+        if(!tryDeposit(amount))throw new ArithmeticException("Coin balance overflow");
+    }
+
+    boolean tryDeposit(int amount){
         if(amount<=0)throw new IllegalArgumentException("Coin deposit must be positive");
-        balance=Math.addExact(balance,amount);
+        if(amount>Integer.MAX_VALUE-balance)return false;
+        balance+=amount;
+        return true;
     }
 
     // [BLOCK: ATOMIC TRANSACTION] Wallet.spend - Change the balance only when the complete price is affordable.

@@ -257,8 +257,15 @@ public final class GameTests {
             ArenaBossTests.dismissDialogue(panel);
             panel.update(1d/60);
             check(boss.engaged(),"The story boss did not engage inside its hall");
+            int healthPotions=player.inventory().count(Inventory.Item.HEALTH_POTION);
+            if(i==0)player.inventory().restoreCount(Inventory.Item.HEALTH_POTION,Integer.MAX_VALUE-1);
             boss.damage(10000,boss.x,boss.y-20);Fx.clear();panel.update(1d/60);
             check(log.done(id),"Villain defeat did not process its quest");
+            if(i==0){
+                check(player.inventory().count(Inventory.Item.HEALTH_POTION)==Integer.MAX_VALUE,
+                        "Boss reward failed to fill the remaining potion capacity");
+                player.inventory().restoreCount(Inventory.Item.HEALTH_POTION,healthPotions+2);
+            }
             check(field(panel,"mode")==GamePanel.Mode.PLAYING&&!log.done("forest"),"Victory interrupted the final conversation");
             ArenaBossTests.dismissDialogue(panel);
             panel.update(1d/60);
@@ -273,6 +280,13 @@ public final class GameTests {
         check(field(panel,"mode")==GamePanel.Mode.VICTORY&&log.done(QuestLog.ENDING)&&field(panel,"story")==MainStory.COMPLETE,
                 "The final report did not finish the journey");
         render(panel,"build/preview-victory.png");
+        tap(panel,KeyEvent.VK_ENTER);
+        check(field(panel,"mode")==GamePanel.Mode.PLAYING&&field(panel,"player")==player
+                &&log.done(QuestLog.ENDING)&&log.bossesDefeated()==3,"Keep Exploring lost the completed journey");
+        // Re-enter the ending fixture to check the other button against the same completed journey.
+        Field endingMode=GamePanel.class.getDeclaredField("mode");
+        endingMode.setAccessible(true);
+        endingMode.set(panel,GamePanel.Mode.VICTORY);
         tap(panel,KeyEvent.VK_R);
         check(field(panel,"mode")==GamePanel.Mode.PLAYING,"Victory restart failed");
         player=(Player)field(panel,"player");

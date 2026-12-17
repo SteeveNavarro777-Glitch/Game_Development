@@ -1,4 +1,4 @@
-/* FILE PURPOSE: APPLICATION | Launch the Swing window and game lifecycle.
+/* FILE PURPOSE: APPLICATION | Launch the fullscreen splash, loading screen and title menu.
  * Code labels and course examples: docs/CODE_GUIDE.md.
  */
 import java.awt.Dimension;

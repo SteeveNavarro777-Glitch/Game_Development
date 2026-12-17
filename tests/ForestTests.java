@@ -93,7 +93,7 @@ public final class ForestTests {
     // [BLOCK: SESSION INPUT] ForestTests.session - Verify pause/map timer freezing, fresh-session reset and the removed attack card.
     @SuppressWarnings("unchecked")
     private static void session()throws Exception{
-        GamePanel panel=new GamePanel();panel.setSize(GamePanel.W,GamePanel.H);TitleMenuTests.startGame(panel);
+        GamePanel panel=new GamePanel(null,null,new AudioSettings(),()->7L);panel.setSize(GamePanel.W,GamePanel.H);TitleMenuTests.startGame(panel);
         List<Enemy> enemies=(List<Enemy>)get(panel,"enemies");Player actor=(Player)get(panel,"player");
         ForestEncounters population=(ForestEncounters)get(panel,"forestEncounters");
         Enemy ambient=enemies.stream().filter(e->e instanceof WildBoar).findFirst().orElseThrow();ambient.damage(100,0,0);Fx.clear();panel.update(.1);

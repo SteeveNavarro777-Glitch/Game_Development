@@ -53,7 +53,7 @@ public final class Player implements Drawable, Damageable {
         this.x = px = x; this.y = py = y;
         inventory.add(Inventory.Item.SPEAR, 1);inventory.add(Inventory.Item.SHIELD, 1);
         inventory.add(Inventory.Item.HEALTH_POTION, 3);
-        addCoins(1000);
+        // A new journey uses the wallet's default empty balance.
         inventory.add(Inventory.Item.ENERGY_POTION, 3);inventory.add(Inventory.Item.SHIELD_POTION, 2);
     }
 
@@ -103,6 +103,7 @@ public final class Player implements Drawable, Damageable {
     int coins(){return wallet.balance();}
     // [BLOCK: ECONOMY REWARD] Player.addCoins - Route enemy rewards through the wallet invariant.
     void addCoins(int amount){wallet.deposit(amount);}
+    boolean collectCoins(int amount){return wallet.tryDeposit(amount);}
     // [BLOCK: ECONOMY TRANSACTION] Player.spendCoins - Let shops charge atomically without mutating balance directly.
     boolean spendCoins(int price){return wallet.spend(price);}
     // [BLOCK: EQUIPMENT READ] Player.equipment - Expose upgrade queries without exposing mutable fields.

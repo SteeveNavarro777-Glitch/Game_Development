@@ -2,7 +2,7 @@
 
 158 current Java files grouped by responsibility.
 
-[Defense walkthrough](README.md) · [Exact method locations](FUNCTION_INDEX.md)
+[Defense walkthrough](README.md) · [Key function locations](FUNCTION_INDEX.md) · [Full method catalog](METHOD_CATALOG.md)
 
 ## Application and story
 
@@ -12,7 +12,7 @@
 | [`GamePanel.java`](../src/app/GamePanel.java) | SESSION – Fixed-step loop, session state, event queue, navigation and HUD |
 | [`JourneySave.java`](../src/app/JourneySave.java) | The versioned local Continue slot. Transient movement and encounter effects are rebuilt on launch |
 | [`KeyHandler.java`](../src/app/KeyHandler.java) | INPUT – Synchronized keyboard/mouse snapshots and deferred hotbar selection |
-| [`Main.java`](../src/app/Main.java) | APPLICATION – Launch the Swing window and game lifecycle |
+| [`Main.java`](../src/app/Main.java) | APPLICATION – Launch the fullscreen splash, loading screen and title menu |
 | [`MainStory.java`](../src/app/MainStory.java) | The current chapter is derived from saved milestones and first clears |
 | [`VillageDialogue.java`](../src/app/VillageDialogue.java) | DIALOGUE STATE – Speaker, typewriter pages and optional quest choices |
 

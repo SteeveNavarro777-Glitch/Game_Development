@@ -2,7 +2,7 @@
 rem FILE PURPOSE: Compile the current developer tools and run the selected tool.
 setlocal
 rem BLOCK: Keep all source/resource paths relative to this project.
-cd /d "%~dp0"
+cd /d "%~dp0" || exit /b 1
 if "%~1"=="" (
     echo Usage: tools.bat RpgVillagePreviews
     echo Importers: SpriteImporter, GuardSpriteImporter, CombatBodyImporter, RpgAssetImporter

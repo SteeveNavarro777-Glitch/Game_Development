@@ -16,5 +16,5 @@ The game loads the current assets from [res/bosses](../res/bosses/). Body frames
 The body importer accepts the four supplied character sheets, `tank (1).png`, `mage.jpg`, `fighter (1).png`, and `fighter burning.png`. It produces the four corresponding encounter atlases. Point it at a scratch directory to review its output before replacing gameplay art.
 
 ```powershell
-java tools/importers/EncounterArtImporter.java 'C:\Users\User\Downloads' build/boss-body-preview
+java tools/importers/EncounterArtImporter.java '<folder containing the supplied sheets>' build/boss-body-preview
 ```

@@ -30,6 +30,11 @@ public final class Inventory {
         if (item==null || amount<=0) throw new IllegalArgumentException("Positive item amount required");
         counts.put(item, Math.addExact(count(item), amount));
     }
+    // [BLOCK: BOUNDED REWARD] Automatic loot fills the remaining capacity of a saved supply.
+    void addLoot(Item item,int amount){
+        if(item==null||amount<=0)throw new IllegalArgumentException("Positive item amount required");
+        counts.put(item,(int)Math.min(Integer.MAX_VALUE,(long)count(item)+amount));
+    }
     // [BLOCK: OOP: ENCAPSULATION / HASH MAP] Inventory.consume - Spend one available item and remove empty entries.
     public boolean consume(Item item) {
         int amount=count(item);

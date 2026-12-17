@@ -22,6 +22,7 @@ public final class World {
     static final int[][] TRAIL_SITES={{80,75},{41,41},{118,72},{50,103},{117,103}};
     static final double SPAWN_X=(VILLAGE_MIN+32.5)*T,SPAWN_Y=(VILLAGE_MIN+27.5)*T;
     private static final int[][] DIRECTIONS = {{0,-1},{0,1},{-1,0},{1,0}};
+    private static final Color GROUND_MARGIN=new Color(0x294A34),BRIDGE_EDGE=new Color(0x443D27);
     private static final int[][] WORK_SITES=shifted(new int[][]{{30,22},{24,22},{35,22},{24,31},{6,11}});
     // c/r are the feet of each house; generous front lanes keep every lot accessible.
     private static final int[][] LOTS = shifted(new int[][]{
@@ -52,7 +53,7 @@ public final class World {
         // [BLOCK: OOP CONTRACT] World.collider - Expose a static collision footprint through the Obstacle contract.
         Rectangle2D.Double collider(); }
     // [SECTION: DSA - SPATIAL GRID / LISTS] Each grid bucket stores nearby static colliders.
-    private final List<List<Obstacle>> buckets = new ArrayList<>();
+    private final List<List<Obstacle>> buckets = new ArrayList<>(rows*cols);
     private final boolean[][] navigation = new boolean[rows][cols];
     long collisionChecks;
     private double ambientTime;
@@ -62,7 +63,7 @@ public final class World {
     // [BLOCK: FUNCTION] World.World - Initialize World state.
     World(long seed) {
         Random random = new Random(seed);
-        for (int i = 0; i < rows * cols; i++) buckets.add(new ArrayList<>());
+        for (int i = 0; i < rows * cols; i++) buckets.add(null);
         for (int r = 0; r < rows; r++) for (int c = 0; c < cols; c++) variant[r][c] = random.nextInt(8);
         // A watercourse separates the lower gardens, with broad walkable timber bridges.
         for (int c=villageCell(3);c<villageCell(VILLAGE_COLS-3);c++) {
@@ -328,8 +329,16 @@ public final class World {
     private void index(Obstacle object) {
         Rectangle2D box=object.collider();
         for(int r=row(box.getMinY());r<=row(Math.nextDown(box.getMaxY()));r++)
-            for(int c=col(box.getMinX());c<=col(Math.nextDown(box.getMaxX()));c++)
-                if(inside(c,r))buckets.get(r*cols+c).add(object);
+            for(int c=col(box.getMinX());c<=col(Math.nextDown(box.getMaxX()));c++){
+                if(!inside(c,r))continue;
+                int cell=r*cols+c;
+                List<Obstacle> bucket=buckets.get(cell);
+                if(bucket==null){
+                    bucket=new ArrayList<>();
+                    buckets.set(cell,bucket);
+                }
+                bucket.add(object);
+            }
     }
     // [BLOCK: FUNCTION] World.col - Handle col for World.
     static int col(double x){return (int)Math.floor(x/T);}
@@ -352,7 +361,10 @@ public final class World {
         int r0=row(box.getMinY()),r1=row(Math.nextDown(box.getMaxY()));
         for(int r=r0;r<=r1;r++)for(int c=c0;c<=c1;c++){
             if(solidTile(c,r))return true;
-            for(Obstacle object:buckets.get(r*cols+c)){
+            List<Obstacle> bucket=buckets.get(r*cols+c);
+            if(bucket==null)continue;
+            for(int i=0;i<bucket.size();i++){
+                Obstacle object=bucket.get(i);
                 collisionChecks++;
                 if(object.collider().intersects(box)&&(object!=doorway||!doorway.admits(box)))return true;
             }
@@ -380,7 +392,7 @@ public final class World {
     // [BLOCK: FUNCTION] World.drawGround - Render draw ground using the current graphics state.
     void drawGround(Graphics2D g,int cx,int cy,int vw,int vh,double time) {
         // A small forest-colored camera margin keeps the north gate and Agyu below the HUD.
-        g.setColor(new Color(0x294A34));g.fillRect(0,0,vw,vh);
+        g.setColor(GROUND_MARGIN);g.fillRect(0,0,vw,vh);
         if(cy<0)for(int x=Math.floorDiv(cx,256)*256;x<cx+vw;x+=256)g.drawImage(RpgArt.forestEdge(),x-cx,-64-cy,null);
         int c0=Math.max(0,Math.floorDiv(cx,T)),c1=Math.min(cols-1,Math.floorDiv(cx+vw,T));
         int r0=Math.max(0,Math.floorDiv(cy,T)),r1=Math.min(rows-1,Math.floorDiv(cy+vh,T));
@@ -394,15 +406,12 @@ public final class World {
                 case MOUNTAIN->ForestRegion.ground(v);
                 default->kind==GRASS&&forest.contains((c+.5)*T,(r+.5)*T)?ForestRegion.ground(v):Assets.grass[v];};
             g.drawImage(image,x,y,null);
-            if(kind==BRIDGE)for(int[] d:DIRECTIONS){
-                int neighbor=at(c+d[0],r+d[1]);
-                boolean edge=kind==WATER?neighbor!=WATER&&neighbor!=BRIDGE:
-                        kind==BRIDGE?neighbor==WATER:neighbor==GRASS;
-                if(!edge)continue;
-                g.setColor(kind==WATER?new Color(0xA4C9B2):kind==BRIDGE?new Color(0x443D27):new Color(0xD1C29A));
-                int thick=kind==BRIDGE?3:1;
-                if(d[1]<0)g.fillRect(x,y,T,thick);if(d[1]>0)g.fillRect(x,y+T-thick,T,thick);
-                if(d[0]<0)g.fillRect(x,y,thick,T);if(d[0]>0)g.fillRect(x+T-thick,y,thick,T);
+            if(kind==BRIDGE){
+                g.setColor(BRIDGE_EDGE);
+                if(at(c,r-1)==WATER)g.fillRect(x,y,T,3);
+                if(at(c,r+1)==WATER)g.fillRect(x,y+T-3,T,3);
+                if(at(c-1,r)==WATER)g.fillRect(x,y,3,T);
+                if(at(c+1,r)==WATER)g.fillRect(x+T-3,y,3,T);
             }
         }
         for(FarmPlot garden:gardens)if(garden.bounds.intersects(cx,cy,vw,vh))garden.draw(g,cx,cy);

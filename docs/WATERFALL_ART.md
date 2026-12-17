@@ -4,7 +4,7 @@ The eastern mountain now uses detailed pixel artwork, an upper cascade, a lower 
 
 ## Source images and exact prompts
 
-- User animation, preserved unchanged: [Falls.gif](../art/source/waterfall/Falls.gif), supplied from C:/Users/User/Downloads/Falls.gif.
+- User-supplied waterfall animation, preserved unchanged. [Falls.gif](../art/source/waterfall/Falls.gif)
 - Cove terrain, generated with the **built-in imagegen tool**: [cove-v1.png](../art/source/waterfall/cove-v1.png). Exact prompt: [waterfall-cove-v1.txt](../art/prompts/waterfall-cove-v1.txt).
 - Matching detailed mountain, generated with the **built-in imagegen tool**: [mountain-v1.png](../art/source/waterfall/mountain-v1.png). Exact prompt: [waterfall-mountain-v1.txt](../art/prompts/waterfall-mountain-v1.txt).
 - Sources, hashes, reference inputs and generation mode: [waterfall-v1.json](../art/provenance/waterfall-v1.json).

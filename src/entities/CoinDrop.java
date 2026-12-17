@@ -29,7 +29,7 @@ final class CoinDrop implements Drawable {
     // [BLOCK: DETERMINISTIC PARTITION] CoinDrop.scatter - Split a reward into bounded visible bundles without changing its total.
     static List<CoinDrop> scatter(double x,double y,int reward){
         if(reward<=0)throw new IllegalArgumentException("Coin reward must be positive");
-        int count=Math.max(1,Math.min(5,(reward+2)/3));
+        int count=(int)Math.min(5,(reward+2L)/3);
         List<CoinDrop> result=new ArrayList<>(count);int base=reward/count,remainder=reward%count;
         for(int i=0;i<count;i++)result.add(new CoinDrop(x,y,base+(i<remainder?1:0),i,count));
         return result;
@@ -54,8 +54,8 @@ final class CoinDrop implements Drawable {
             x+=dx/distance*speed*dt;y+=dy/distance*speed*dt;
             distance=Math.hypot(player.x-x,player.y-y);
         }
-        if(distance<=PICKUP_RANGE&&height<=2){
-            collected=true;player.addCoins(value);
+        if(distance<=PICKUP_RANGE&&height<=2&&player.collectCoins(value)){
+            collected=true;
             GameSfx.play("coin_pickup");
             Fx.burst(x,y-5,0xFFD45A,6,34,.28,18,1);
         }

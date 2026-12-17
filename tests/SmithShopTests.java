@@ -51,6 +51,7 @@ final class SmithShopTests {
                 "Owned Legendary shield did not equip from inventory");
         check(player.inventory().count(Inventory.Item.SHIELD)==1,"Equipping a shield tier duplicated the base inventory item");
         check(!shop.purchase(player)&&player.coins()==startingCoins,"Owned upgrade charged twice");
+        checkNewWallet();
         check(ShieldGuard.faces(Player.Dir.RIGHT,-4,9,gear.guardThreshold()),"Legendary shield did not protect its wider rear-side arc");
         check(!ShieldGuard.faces(Player.Dir.RIGHT,-10,0),"Basic shield unexpectedly protects directly behind");
         check(shop.cardAt(new Point(60,120))==0&&shop.cardAt(new Point(10,10))==-1,"Shop card hit testing failed");
@@ -78,6 +79,7 @@ final class SmithShopTests {
         check(collector.coins()==pickupBalance+13,"Coin bundles did not credit the wallet exactly once");
         for(CoinDrop drop:drops)drop.update(1,collector);
         check(collector.coins()==pickupBalance+13,"Collected coins credited twice");
+        checkPickupAtCapacity();
 
         SmithShopArt art=new SmithShopArt();
         for(EquipmentLoadout.Gear item:EquipmentLoadout.Gear.values())for(EquipmentLoadout.Level level:new EquipmentLoadout.Level[]{EquipmentLoadout.Level.RARE,EquipmentLoadout.Level.LEGENDARY}){
@@ -203,6 +205,30 @@ final class SmithShopTests {
     }
 
     private static void check(boolean condition,String message){checks++;if(!condition)throw new AssertionError(message);}
+
+    private static void checkNewWallet(){
+        Player player=new Player(World.SPAWN_X,World.SPAWN_Y);
+        check(player.coins()==0,"A new journey must start with zero coins");
+        SmithShop shop=new SmithShop();
+        shop.open();
+        check(shop.state(player,0)==SmithShop.State.SHORT_OF_COINS&&!shop.purchase(player)
+                &&player.coins()==0&&player.equipment().ownedLevel(EquipmentLoadout.Gear.SPEAR)==EquipmentLoadout.Level.BASIC,
+                "An unaffordable upgrade changed the fresh wallet or equipment");
+    }
+
+    private static void checkPickupAtCapacity(){
+        Player player=new Player(100,100);
+        player.addCoins(Integer.MAX_VALUE-player.coins());
+        CoinDrop drop=CoinDrop.restore(new CoinDrop.Checkpoint(100,100,3));
+        drop.update(1d/60,player);
+        check(!drop.collected()&&player.coins()==Integer.MAX_VALUE,"Full wallet lost a coin bundle");
+        check(player.spendCoins(3),"Wallet could not make room for the bundle");
+        drop.update(1d/60,player);
+        check(drop.collected()&&player.coins()==Integer.MAX_VALUE,"Bundle did not credit the wallet after spending");
+        List<CoinDrop> large=CoinDrop.scatter(100,100,Integer.MAX_VALUE);
+        check(large.size()==5&&large.stream().mapToLong(CoinDrop::value).sum()==Integer.MAX_VALUE,
+                "Large reward changed the bundle count or lost coins");
+    }
 
     // [BLOCK: GEAR FRAMES] Mix tiers independently and keep the foot anchor and authored clothes.
     private static void checkGearFrame(BufferedImage original,String label){
